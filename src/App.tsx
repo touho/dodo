@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { DragEvent } from "react";
 import "./index.css";
 import { defaultTaskConfig } from "./defaultTasks";
 import type { AnswerOption, AnswerOptionsTuple, MyyraConfig, QuestionDefinition, Submission, SubmissionAnswer, TaskDefinition } from "./types";
@@ -324,7 +325,7 @@ function getTaskByNumber(config: MyyraConfig, taskNumber: number): TaskDefinitio
 }
 
 function formatDuration(ms: number): string {
-  return `${(ms / 1000).toFixed(1)}s`;
+  return `${(ms / 1000).toFixed(2)}s`;
 }
 
 function formatSubmissionTime(timestamp: string): string {
@@ -346,14 +347,12 @@ function clearMyyraStorage(): void {
   }
 }
 
-function getDropResult(submissions: Submission[], taskId: string): DropResult | null {
-  const taskSubmissions = submissions.filter((submission) => submission.taskId === taskId);
-
-  if (taskSubmissions.length === 0) {
+function getLosingSubmission(submissions: Submission[]): Submission | null {
+  if (submissions.length === 0) {
     return null;
   }
 
-  const sorted = [...taskSubmissions].sort((left, right) => {
+  const sorted = [...submissions].sort((left, right) => {
     const wrongAnswerDifference =
       right.answers.filter((answer) => !answer.correct).length - left.answers.filter((answer) => !answer.correct).length;
 
@@ -364,7 +363,12 @@ function getDropResult(submissions: Submission[], taskId: string): DropResult | 
     return right.totalDurationMs - left.totalDurationMs;
   });
 
-  const slowestLoser = sorted[0];
+  return sorted[0] ?? null;
+}
+
+function getDropResult(submissions: Submission[], taskId: string): DropResult | null {
+  const taskSubmissions = submissions.filter((submission) => submission.taskId === taskId);
+  const slowestLoser = getLosingSubmission(taskSubmissions);
 
   if (!slowestLoser) {
     return null;
@@ -1127,6 +1131,27 @@ function AdminScreen({ config, submissions, onBack, onClearAnswers, onResetEvery
     );
   }
 
+  function moveOption(taskId: string, questionId: string, fromOptionId: string, toOptionId: string) {
+    onConfigChange((currentConfig) =>
+      updateTask(currentConfig, taskId, (task) => ({
+        ...task,
+        questions: task.questions.map((question) => {
+          if (question.id !== questionId) {
+            return question;
+          }
+
+          const fromIndex = question.options.findIndex((option) => option.id === fromOptionId);
+          const toIndex = question.options.findIndex((option) => option.id === toOptionId);
+
+          return {
+            ...question,
+            options: moveItem(question.options, fromIndex, toIndex) as AnswerOptionsTuple,
+          };
+        }),
+      })),
+    );
+  }
+
   const content = activeTab === "tasks"
     ? (
         selectedTask ? (
@@ -1144,6 +1169,7 @@ function AdminScreen({ config, submissions, onBack, onClearAnswers, onResetEvery
             onUpdateQuestionPrompt={updateQuestionPrompt}
             onUpdateOptionLabel={updateOptionLabel}
             onUpdateCorrectAnswer={updateCorrectAnswer}
+            onMoveOption={moveOption}
             pendingQuestionScrollId={pendingQuestionScrollTarget?.taskId === selectedTask.id ? pendingQuestionScrollTarget.questionId : null}
             onPendingQuestionScrollHandled={() => setPendingQuestionScrollTarget(null)}
           />
@@ -1217,9 +1243,13 @@ function AdminScreen({ config, submissions, onBack, onClearAnswers, onResetEvery
                   className="feature-panel min-h-44 w-full p-6 text-left transition duration-200 hover:-translate-y-1 hover:border-white/25"
                   onClick={() => setSelectedTaskId(task.id)}
                 >
-                  <p className="text-sm font-semibold tracking-[0.3em] text-white/55 uppercase">Tehtävä #{taskIndex + 1}</p>
-                  <p className="mt-5 text-4xl font-bold tracking-tight text-white">{taskSubmissionCount}</p>
-                  <p className="mt-2 text-base font-semibold text-white/75">vastausta</p>
+                  <p className="text-3xl font-extrabold tracking-[0.12em] text-white uppercase sm:text-4xl">
+                    Tehtävä #{taskIndex + 1}
+                  </p>
+                  <div className="mt-5 flex items-end gap-3">
+                    <p className="text-4xl font-bold tracking-tight text-white">{taskSubmissionCount}</p>
+                    <p className="pb-1 text-base font-semibold text-white/75">vastausta</p>
+                  </div>
                   <p className="mt-5 text-sm leading-6 text-white/65">{task.questions.length} kysymystä</p>
                 </button>
               );
@@ -1285,7 +1315,7 @@ function AdminScreen({ config, submissions, onBack, onClearAnswers, onResetEvery
 
       <div className="mt-14 mb-12 flex justify-center">
         <div className="flex flex-wrap justify-center gap-3">
-          {activeTab === "answers" && (
+          {activeTab === "answers" && !selectedTask && (
             <button
               type="button"
               className="rounded-[999px] border border-rose-300/40 bg-rose-500/15 px-6 py-3 text-base font-semibold text-rose-50 transition hover:bg-rose-500/25"
@@ -1294,7 +1324,7 @@ function AdminScreen({ config, submissions, onBack, onClearAnswers, onResetEvery
               Tyhjennä vastaukset
             </button>
           )}
-          {activeTab === "tasks" && (
+          {activeTab === "tasks" && !selectedTask && (
             <button
               type="button"
               className="rounded-[999px] border border-rose-300/40 bg-rose-500/15 px-6 py-3 text-base font-semibold text-rose-50 transition hover:bg-rose-500/25"
@@ -1322,6 +1352,7 @@ type TaskEditorViewProps = {
   onUpdateQuestionPrompt: (taskId: string, questionId: string, prompt: string) => void;
   onUpdateOptionLabel: (taskId: string, questionId: string, optionId: string, label: string) => void;
   onUpdateCorrectAnswer: (taskId: string, questionId: string, optionId: string) => void;
+  onMoveOption: (taskId: string, questionId: string, fromOptionId: string, toOptionId: string) => void;
   pendingQuestionScrollId: string | null;
   onPendingQuestionScrollHandled: () => void;
 };
@@ -1339,10 +1370,13 @@ function TaskEditorView({
   onUpdateQuestionPrompt,
   onUpdateOptionLabel,
   onUpdateCorrectAnswer,
+  onMoveOption,
   pendingQuestionScrollId,
   onPendingQuestionScrollHandled,
 }: TaskEditorViewProps) {
   const questionRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const [draggedOption, setDraggedOption] = useState<{ questionId: string; optionId: string } | null>(null);
+  const [dragTargetOption, setDragTargetOption] = useState<{ questionId: string; optionId: string } | null>(null);
 
   useEffect(() => {
     if (!pendingQuestionScrollId) {
@@ -1358,6 +1392,44 @@ function TaskEditorView({
     targetQuestion.scrollIntoView({ behavior: "smooth", block: "start" });
     onPendingQuestionScrollHandled();
   }, [onPendingQuestionScrollHandled, pendingQuestionScrollId, task.questions.length]);
+
+  function handleOptionDragStart(event: DragEvent<HTMLSpanElement>, questionId: string, optionId: string) {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", `${questionId}:${optionId}`);
+    setDraggedOption({ questionId, optionId });
+  }
+
+  function handleOptionDragEnd() {
+    setDraggedOption(null);
+    setDragTargetOption(null);
+  }
+
+  function handleOptionDragOver(event: DragEvent<HTMLLabelElement>, questionId: string, optionId: string) {
+    if (!draggedOption || draggedOption.questionId !== questionId || draggedOption.optionId === optionId) {
+      return;
+    }
+
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    setDragTargetOption({ questionId, optionId });
+  }
+
+  function handleOptionDragLeave(questionId: string, optionId: string) {
+    if (dragTargetOption?.questionId === questionId && dragTargetOption.optionId === optionId) {
+      setDragTargetOption(null);
+    }
+  }
+
+  function handleOptionDrop(event: DragEvent<HTMLLabelElement>, taskId: string, questionId: string, optionId: string) {
+    if (!draggedOption || draggedOption.questionId !== questionId || draggedOption.optionId === optionId) {
+      return;
+    }
+
+    event.preventDefault();
+    onMoveOption(taskId, questionId, draggedOption.optionId, optionId);
+    setDraggedOption(null);
+    setDragTargetOption(null);
+  }
 
   return (
     <article className="feature-panel p-5 sm:p-6">
@@ -1458,12 +1530,31 @@ function TaskEditorView({
             </label>
 
             <div className="mt-3 grid gap-2">
-              {question.options.map((option, optionIndex) => (
+              {question.options.map((option, optionIndex) => {
+                const isDropTarget = dragTargetOption?.questionId === question.id && dragTargetOption.optionId === option.id;
+                const isDraggedOption = draggedOption?.questionId === question.id && draggedOption.optionId === option.id;
+
+                return (
                 <label
                   key={option.id}
-                  className="flex items-center gap-2 rounded-[1rem] border border-white/12 bg-white/6 px-2.5 py-2"
+                  className={`flex items-center gap-2 rounded-[1rem] px-2.5 py-2 transition ${
+                    isDropTarget
+                      ? "border border-amber-200/60 bg-amber-300/12 ring-2 ring-amber-200/35"
+                      : "border border-white/12 bg-white/6"
+                  }`}
+                  onDragOver={(event) => handleOptionDragOver(event, question.id, option.id)}
+                  onDragLeave={() => handleOptionDragLeave(question.id, option.id)}
+                  onDrop={(event) => handleOptionDrop(event, task.id, question.id, option.id)}
                 >
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/12 text-sm font-black text-white">
+                  <span
+                    draggable
+                    onDragStart={(event) => handleOptionDragStart(event, question.id, option.id)}
+                    onDragEnd={handleOptionDragEnd}
+                    className={`flex h-8 w-8 shrink-0 cursor-grab items-center justify-center rounded-xl text-sm font-black text-white active:cursor-grabbing ${
+                      isDraggedOption ? "bg-rose-400/35" : "bg-white/12"
+                    }`}
+                    title="Raahaa järjestääksesi vastaukset uudelleen"
+                  >
                     {OPTION_LETTERS[optionIndex]}
                   </span>
                   <input
@@ -1471,6 +1562,11 @@ function TaskEditorView({
                     onChange={(event) => onUpdateOptionLabel(task.id, question.id, option.id, event.target.value)}
                     className="min-w-0 flex-1 rounded-[0.9rem] border border-white/15 bg-white/95 px-2.5 py-2 text-[0.72rem] font-semibold text-slate-950 outline-none transition focus:border-rose-400 focus:ring-4 focus:ring-rose-300/40"
                   />
+                  {isDropTarget && (
+                    <span className="shrink-0 rounded-[999px] border border-amber-200/45 bg-amber-200/15 px-2 py-1 text-[0.58rem] font-semibold tracking-[0.14em] text-amber-100 uppercase">
+                      Pudota tähän
+                    </span>
+                  )}
                   <span className="inline-flex shrink-0 items-center gap-1.5 rounded-[999px] border border-white/15 bg-white/8 px-2.5 py-1.5 text-[0.62rem] font-semibold whitespace-nowrap text-white">
                     <input
                       type="radio"
@@ -1482,7 +1578,8 @@ function TaskEditorView({
                     Oikea
                   </span>
                 </label>
-              ))}
+                );
+              })}
             </div>
           </div>
         ))}
@@ -1499,8 +1596,10 @@ type TaskAnswersViewProps = {
 };
 
 function TaskAnswersView({ task, taskIndex, submissions, onBack }: TaskAnswersViewProps) {
+  const losingSubmissionId = getLosingSubmission(submissions)?.id ?? null;
+
   return (
-    <article className="feature-panel p-6 sm:p-8">
+    <article className="feature-panel p-4 sm:p-8">
       <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
           <button
@@ -1510,26 +1609,28 @@ function TaskAnswersView({ task, taskIndex, submissions, onBack }: TaskAnswersVi
           >
             Takaisin vastauksiin
           </button>
-          <p className="mt-4 text-sm font-semibold tracking-[0.35em] text-white/60 uppercase">Tehtävä #{taskIndex + 1}</p>
-          <p className="mt-2 text-base text-white/75">{submissions.length} vastausta</p>
+          <p className="mt-4 text-3xl font-extrabold tracking-[0.12em] text-white uppercase sm:text-4xl">
+            Tehtävä #{taskIndex + 1}
+          </p>
+          <p className="mt-2 text-base font-semibold text-white/75">{submissions.length} vastausta</p>
         </div>
       </div>
 
       {submissions.length > 0 ? (
-        <div className="overflow-x-auto rounded-[1.8rem] border border-white/12 bg-slate-950/28 p-2">
+        <div className="overflow-x-auto rounded-[1.8rem] border border-white/12 bg-slate-950/28 p-1 sm:p-2">
           <table className="min-w-full border-separate border-spacing-0 text-left align-top">
             <thead>
               <tr>
-                <th className="sticky left-0 z-10 min-w-32 rounded-l-[1.2rem] border-b border-white/12 bg-slate-950/95 px-3 py-3 text-[0.65rem] font-semibold tracking-[0.16em] text-white/55 uppercase backdrop-blur">
+                <th className="sticky left-0 z-10 min-w-28 rounded-l-[1.2rem] border-b border-white/12 bg-slate-950/95 px-2.5 py-2.5 text-[0.65rem] font-semibold tracking-[0.16em] text-white/55 uppercase backdrop-blur sm:min-w-32 sm:px-3 sm:py-3">
                   Pelaaja
                 </th>
-                <th className="min-w-24 border-b border-white/12 bg-slate-950/65 px-3 py-3 text-[0.65rem] font-semibold tracking-[0.16em] text-white/55 uppercase">
+                <th className="min-w-20 border-b border-white/12 bg-slate-950/65 px-2.5 py-2.5 text-[0.65rem] font-semibold tracking-[0.16em] text-white/55 uppercase sm:min-w-24 sm:px-3 sm:py-3">
                   Aika
                 </th>
                 {task.questions.map((question, questionIndex) => (
                   <th
                     key={question.id}
-                    className="min-w-48 border-b border-white/12 bg-slate-950/65 px-3 py-3 text-xs font-semibold tracking-[0.1em] text-white/65"
+                    className="min-w-44 border-b border-white/12 bg-slate-950/65 px-2.5 py-2.5 text-xs font-semibold tracking-[0.1em] text-white/65 sm:min-w-48 sm:px-3 sm:py-3"
                   >
                     <span className="block uppercase text-white/45">Kysymys {questionIndex + 1}</span>
                     <span className="mt-1.5 block text-sm leading-5 text-white/80">{question.prompt}</span>
@@ -1540,33 +1641,39 @@ function TaskAnswersView({ task, taskIndex, submissions, onBack }: TaskAnswersVi
             <tbody>
               {submissions.map((submission) => (
                 <tr key={submission.id}>
-                  <td className="sticky left-0 z-10 border-b border-white/8 bg-slate-950/92 px-3 py-3 align-top backdrop-blur">
-                    <p className="text-sm font-bold leading-5 text-white">{submission.playerName}</p>
-                    <p className="mt-1 text-[0.7rem] text-white/55">{formatSubmissionTime(submission.completedAt)}</p>
+                  <td className="sticky left-0 z-10 border-b border-white/8 bg-slate-950/92 px-2.5 py-2.5 align-top backdrop-blur sm:px-3 sm:py-3">
+                    <p
+                      className={`text-sm font-bold leading-5 ${
+                        submission.id === losingSubmissionId ? "text-rose-300" : "text-white"
+                      }`}
+                    >
+                      {submission.playerName}
+                    </p>
+                    <div className="mt-1 flex items-center justify-between gap-2 text-[0.7rem] text-white/55">
+                      <p>{formatSubmissionTime(submission.completedAt)}</p>
+                      <p className="font-semibold text-white/65">
+                        {submission.answers.filter((answer) => answer.correct).length}/{task.questions.length}
+                      </p>
+                    </div>
                   </td>
-                  <td className="border-b border-white/8 px-3 py-3 text-xs font-semibold whitespace-nowrap text-white/75">
+                  <td className="border-b border-white/8 px-2.5 py-2.5 text-xs font-semibold whitespace-nowrap text-white/75 sm:px-3 sm:py-3">
                     {formatDuration(submission.totalDurationMs)}
                   </td>
                   {task.questions.map((question) => {
                     const answer = submission.answers.find((item) => item.questionId === question.id) ?? null;
 
                     return (
-                      <td key={question.id} className="border-b border-white/8 px-3 py-3">
+                      <td key={question.id} className="border-b border-white/8 px-2.5 py-2.5 sm:px-3 sm:py-3">
                         {answer ? (
-                          <div className="rounded-[1.1rem] border border-white/10 bg-white/6 p-2.5">
-                            <p className="text-sm font-semibold leading-5 text-white">{answer.selectedLabel}</p>
-                            <span
-                              className={`mt-2 inline-flex rounded-[999px] px-2.5 py-1 text-[0.65rem] font-black tracking-[0.12em] uppercase ${
-                                answer.correct ? "bg-emerald-400/20 text-emerald-100" : "bg-rose-400/20 text-rose-100"
-                              }`}
-                            >
-                              {answer.correct ? "Oikein" : "Väärin"}
-                            </span>
-                          </div>
+                          <p
+                            className={`text-sm font-semibold leading-5 ${
+                              answer.correct ? "text-emerald-200" : "text-rose-200"
+                            }`}
+                          >
+                            {answer.selectedLabel}
+                          </p>
                         ) : (
-                          <div className="rounded-[1.1rem] border border-white/10 bg-white/4 p-2.5">
-                            <p className="text-sm text-white/55">Ei vastausta</p>
-                          </div>
+                          <p className="text-sm text-white/55">Ei vastausta</p>
                         )}
                       </td>
                     );
