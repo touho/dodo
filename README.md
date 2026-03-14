@@ -1,6 +1,6 @@
 # dodo
 
-`dodo` is a question game for a group. Players open tasks, answer the questions against the clock, and the worst performer for each task can be revealed afterward.
+`dodo` is a question game for a group. Players open tasks, answer the questions against the clock, and the worst performer for each task can be revealed afterward. It works the same way as the Finnish TV series `Myyrä`.
 
 ## How It Works
 
@@ -22,6 +22,8 @@ bun run preview
 ```
 
 `bun run build` produces a deployable `dist/` directory containing static assets only.
+
+The app is hosted at `https://touho.kapsi.fi/dodo/`.
 
 To verify the production build locally, serve `dist/` over HTTP with `bun run preview`.
 Opening `dist/index.html` directly with a `file://` URL can fail in browsers because Vite's production bundle uses module loading, which is subject to browser CORS restrictions for local files.
