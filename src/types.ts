@@ -26,7 +26,6 @@ export type SubmissionAnswer = {
   questionPrompt: string;
   selectedOptionId: string;
   selectedLabel: string;
-  correct: boolean;
 };
 
 export type Submission = {

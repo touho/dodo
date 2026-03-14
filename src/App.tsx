@@ -176,8 +176,7 @@ function normalizeSubmission(rawSubmission: unknown): Submission | null {
             typeof answerRecord.questionId !== "string" ||
             typeof answerRecord.questionPrompt !== "string" ||
             typeof answerRecord.selectedOptionId !== "string" ||
-            typeof answerRecord.selectedLabel !== "string" ||
-            typeof answerRecord.correct !== "boolean"
+            typeof answerRecord.selectedLabel !== "string"
           ) {
             return null;
           }
@@ -187,7 +186,6 @@ function normalizeSubmission(rawSubmission: unknown): Submission | null {
             questionPrompt: answerRecord.questionPrompt,
             selectedOptionId: answerRecord.selectedOptionId,
             selectedLabel: answerRecord.selectedLabel,
-            correct: answerRecord.correct,
           } satisfies SubmissionAnswer;
         })
         .filter((answer): answer is SubmissionAnswer => answer !== null)
@@ -347,14 +345,27 @@ function clearMyyraStorage(): void {
   }
 }
 
-function getLosingSubmission(submissions: Submission[]): Submission | null {
+function getSubmissionAnswerCorrect(task: TaskDefinition, answer: SubmissionAnswer): boolean {
+  const question = task.questions.find((item) => item.id === answer.questionId);
+
+  return question?.correctOptionId === answer.selectedOptionId;
+}
+
+function countCorrectAnswers(task: TaskDefinition, submission: Submission): number {
+  return submission.answers.filter((answer) => getSubmissionAnswerCorrect(task, answer)).length;
+}
+
+function countWrongAnswers(task: TaskDefinition, submission: Submission): number {
+  return submission.answers.filter((answer) => !getSubmissionAnswerCorrect(task, answer)).length;
+}
+
+function getLosingSubmission(task: TaskDefinition, submissions: Submission[]): Submission | null {
   if (submissions.length === 0) {
     return null;
   }
 
   const sorted = [...submissions].sort((left, right) => {
-    const wrongAnswerDifference =
-      right.answers.filter((answer) => !answer.correct).length - left.answers.filter((answer) => !answer.correct).length;
+    const wrongAnswerDifference = countWrongAnswers(task, right) - countWrongAnswers(task, left);
 
     if (wrongAnswerDifference !== 0) {
       return wrongAnswerDifference;
@@ -366,9 +377,9 @@ function getLosingSubmission(submissions: Submission[]): Submission | null {
   return sorted[0] ?? null;
 }
 
-function getDropResult(submissions: Submission[], taskId: string): DropResult | null {
-  const taskSubmissions = submissions.filter((submission) => submission.taskId === taskId);
-  const slowestLoser = getLosingSubmission(taskSubmissions);
+function getDropResult(task: TaskDefinition, submissions: Submission[]): DropResult | null {
+  const taskSubmissions = submissions.filter((submission) => submission.taskId === task.id);
+  const slowestLoser = getLosingSubmission(task, taskSubmissions);
 
   if (!slowestLoser) {
     return null;
@@ -376,7 +387,7 @@ function getDropResult(submissions: Submission[], taskId: string): DropResult | 
 
   return {
     playerName: slowestLoser.playerName,
-    wrongAnswers: slowestLoser.answers.filter((answer) => !answer.correct).length,
+    wrongAnswers: countWrongAnswers(task, slowestLoser),
     totalDurationMs: slowestLoser.totalDurationMs,
   };
 }
@@ -559,7 +570,6 @@ export function App() {
       questionPrompt: currentQuestion.prompt,
       selectedOptionId: selectedOption.id,
       selectedLabel: selectedOption.label,
-      correct: selectedOption.id === currentQuestion.correctOptionId,
     };
     const nextAnswers = [...taskRun.answers, nextAnswer];
     const isLastQuestion = taskRun.currentQuestionIndex >= task.questions.length - 1;
@@ -611,6 +621,7 @@ export function App() {
           taskCount={config.tasks.length}
           onOpenTask={(taskNumber) => navigate("task", taskNumber)}
           onOpenDrop={(taskNumber) => navigate("drop", taskNumber)}
+          onOpenAdmin={() => navigate("admin")}
         />
       )}
 
@@ -632,7 +643,7 @@ export function App() {
         <DropScreen
           task={activeDropTask}
           taskNumber={route.taskNumber}
-          result={activeDropTask ? getDropResult(submissions, activeDropTask.id) : null}
+          result={activeDropTask ? getDropResult(activeDropTask, submissions) : null}
           onBack={() => navigate("home")}
         />
       )}
@@ -655,14 +666,57 @@ type HomeScreenProps = {
   taskCount: number;
   onOpenTask: (taskNumber: number) => void;
   onOpenDrop: (taskNumber: number) => void;
+  onOpenAdmin: () => void;
 };
 
-function HomeScreen({ taskCount, onOpenTask, onOpenDrop }: HomeScreenProps) {
+function HomeScreen({ taskCount, onOpenTask, onOpenDrop, onOpenAdmin }: HomeScreenProps) {
+  const [adminTransitionActive, setAdminTransitionActive] = useState(false);
+  const tapTimestampsRef = useRef<number[]>([]);
+  const adminTimeoutRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (adminTimeoutRef.current !== null) {
+        window.clearTimeout(adminTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  function handleBrandTap() {
+    if (adminTransitionActive) {
+      return;
+    }
+
+    const now = Date.now();
+    const recentTaps = tapTimestampsRef.current.filter((timestamp) => now - timestamp <= 3000);
+    const nextTaps = [...recentTaps, now];
+    tapTimestampsRef.current = nextTaps;
+
+    if (nextTaps.length < 8) {
+      return;
+    }
+
+    tapTimestampsRef.current = [];
+    setAdminTransitionActive(true);
+    adminTimeoutRef.current = window.setTimeout(() => {
+      onOpenAdmin();
+    }, 1500);
+  }
+
   return (
-    <section className="relative z-10 mx-auto flex min-h-[calc(100vh-3rem)] w-full max-w-6xl flex-col justify-center">
+    <section className={`home-screen relative z-10 mx-auto flex min-h-[calc(100vh-3rem)] w-full max-w-6xl flex-col justify-center ${adminTransitionActive ? "admin-transition-active" : ""}`}>
+      <div className="admin-transition-layer" aria-hidden="true">
+        <div className="admin-transition-burst" />
+        <div className="admin-transition-ring" />
+        <div className="admin-transition-ring admin-transition-ring-secondary" />
+      </div>
+
       <div className="mx-auto mb-10 text-center">
-        <p className="mb-4 text-sm font-semibold tracking-[0.45em] text-white/70 uppercase">Synttarien salainen peli</p>
-        <h1 className="brand-word text-6xl text-white sm:text-7xl lg:text-8xl">Dodo</h1>
+        <h1 className="brand-word text-6xl text-white sm:text-7xl lg:text-8xl">
+          <button type="button" className="brand-trigger" onClick={handleBrandTap} disabled={adminTransitionActive} aria-label="Dodo">
+            Dodo
+          </button>
+        </h1>
       </div>
 
       <div className="grid gap-5 md:grid-cols-3">
@@ -672,6 +726,7 @@ function HomeScreen({ taskCount, onOpenTask, onOpenDrop }: HomeScreenProps) {
             taskNumber={index + 1}
             onOpenTask={onOpenTask}
             onOpenDrop={onOpenDrop}
+            disabled={adminTransitionActive}
           />
         ))}
       </div>
@@ -683,13 +738,20 @@ type TaskCardProps = {
   taskNumber: number;
   onOpenTask: (taskNumber: number) => void;
   onOpenDrop: (taskNumber: number) => void;
+  disabled?: boolean;
 };
 
-function TaskCard({ taskNumber, onOpenTask, onOpenDrop }: TaskCardProps) {
+function TaskCard({ taskNumber, onOpenTask, onOpenDrop, disabled = false }: TaskCardProps) {
   const [holding, setHolding] = useState(false);
   const [progress, setProgress] = useState(0);
 
   useEffect(() => {
+    if (disabled) {
+      setHolding(false);
+      setProgress(0);
+      return;
+    }
+
     if (!holding) {
       setProgress(0);
       return;
@@ -711,7 +773,7 @@ function TaskCard({ taskNumber, onOpenTask, onOpenDrop }: TaskCardProps) {
       window.clearInterval(intervalId);
       window.clearTimeout(timeoutId);
     };
-  }, [holding, onOpenDrop, taskNumber]);
+  }, [disabled, holding, onOpenDrop, taskNumber]);
 
   function cancelHold() {
     setHolding(false);
@@ -722,6 +784,10 @@ function TaskCard({ taskNumber, onOpenTask, onOpenDrop }: TaskCardProps) {
       type="button"
       className="task-tile group relative min-h-64 overflow-hidden rounded-[2rem] p-6 text-left shadow-[0_30px_80px_rgba(15,12,41,0.35)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_30px_100px_rgba(15,12,41,0.45)]"
       onClick={() => {
+        if (disabled) {
+          return;
+        }
+
         if (progress >= 1) {
           setProgress(0);
           return;
@@ -729,10 +795,17 @@ function TaskCard({ taskNumber, onOpenTask, onOpenDrop }: TaskCardProps) {
 
         onOpenTask(taskNumber);
       }}
-      onPointerDown={() => setHolding(true)}
+      onPointerDown={() => {
+        if (disabled) {
+          return;
+        }
+
+        setHolding(true);
+      }}
       onPointerUp={cancelHold}
       onPointerLeave={cancelHold}
       onPointerCancel={cancelHold}
+      disabled={disabled}
     >
       <div
         className="pointer-events-none absolute inset-x-0 bottom-0 bg-white/20 transition-all duration-75"
@@ -1596,7 +1669,7 @@ type TaskAnswersViewProps = {
 };
 
 function TaskAnswersView({ task, taskIndex, submissions, onBack }: TaskAnswersViewProps) {
-  const losingSubmissionId = getLosingSubmission(submissions)?.id ?? null;
+  const losingSubmissionId = getLosingSubmission(task, submissions)?.id ?? null;
 
   return (
     <article className="feature-panel p-4 sm:p-8">
@@ -1652,7 +1725,7 @@ function TaskAnswersView({ task, taskIndex, submissions, onBack }: TaskAnswersVi
                     <div className="mt-1 flex items-center justify-between gap-2 text-[0.7rem] text-white/55">
                       <p>{formatSubmissionTime(submission.completedAt)}</p>
                       <p className="font-semibold text-white/65">
-                        {submission.answers.filter((answer) => answer.correct).length}/{task.questions.length}
+                        {countCorrectAnswers(task, submission)}/{task.questions.length}
                       </p>
                     </div>
                   </td>
@@ -1661,13 +1734,14 @@ function TaskAnswersView({ task, taskIndex, submissions, onBack }: TaskAnswersVi
                   </td>
                   {task.questions.map((question) => {
                     const answer = submission.answers.find((item) => item.questionId === question.id) ?? null;
+                    const isCorrect = answer ? getSubmissionAnswerCorrect(task, answer) : false;
 
                     return (
                       <td key={question.id} className="border-b border-white/8 px-2.5 py-2.5 sm:px-3 sm:py-3">
                         {answer ? (
                           <p
                             className={`text-sm font-semibold leading-5 ${
-                              answer.correct ? "text-emerald-200" : "text-rose-200"
+                              isCorrect ? "text-emerald-200" : "text-rose-200"
                             }`}
                           >
                             {answer.selectedLabel}

@@ -91,6 +91,98 @@
       0 8px 30px rgba(11, 9, 28, 0.65);
   }
 
+  .brand-trigger {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: default;
+    font: inherit;
+    letter-spacing: inherit;
+    text-shadow: inherit;
+    padding: 0;
+    line-height: inherit;
+  }
+
+  .brand-trigger:focus-visible {
+    outline: 2px solid rgba(255, 209, 92, 0.9);
+    outline-offset: 0.25rem;
+    border-radius: 1rem;
+  }
+
+  .home-screen {
+    isolation: isolate;
+  }
+
+  .admin-transition-layer {
+    position: absolute;
+    inset: -8%;
+    z-index: 5;
+    pointer-events: none;
+    opacity: 0;
+  }
+
+  .admin-transition-burst,
+  .admin-transition-ring {
+    position: absolute;
+    inset: 50% auto auto 50%;
+    transform: translate(-50%, -50%) scale(0.2);
+    border-radius: 999px;
+    opacity: 0;
+  }
+
+  .admin-transition-burst {
+    width: 14rem;
+    height: 14rem;
+    background:
+      radial-gradient(circle, rgba(255, 255, 255, 0.94) 0%, rgba(255, 217, 92, 0.9) 18%, rgba(255, 90, 95, 0.66) 40%, rgba(59, 130, 246, 0.32) 68%, transparent 78%);
+    filter: blur(4px);
+  }
+
+  .admin-transition-ring {
+    width: 18rem;
+    height: 18rem;
+    border: 0.65rem solid rgba(255, 241, 173, 0.85);
+    box-shadow:
+      0 0 60px rgba(255, 197, 94, 0.4),
+      inset 0 0 35px rgba(255, 255, 255, 0.28);
+  }
+
+  .admin-transition-ring-secondary {
+    border-color: rgba(104, 211, 255, 0.7);
+    box-shadow:
+      0 0 80px rgba(89, 196, 255, 0.3),
+      inset 0 0 40px rgba(255, 255, 255, 0.2);
+  }
+
+  .admin-transition-active .brand-trigger {
+    animation: admin-brand-glitch 1.5s cubic-bezier(0.2, 0.9, 0.1, 1) both;
+  }
+
+  .admin-transition-active .task-tile {
+    animation: admin-card-evaporate 1.5s cubic-bezier(0.24, 0.9, 0.18, 1) both;
+  }
+
+  .admin-transition-active .orb {
+    animation: admin-orb-collapse 1.5s cubic-bezier(0.24, 0.9, 0.18, 1) both;
+  }
+
+  .admin-transition-active .admin-transition-layer {
+    animation: admin-overlay-fade 1.5s ease-out both;
+  }
+
+  .admin-transition-active .admin-transition-burst {
+    animation: admin-burst 1.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .admin-transition-active .admin-transition-ring {
+    animation: admin-ring 1.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .admin-transition-active .admin-transition-ring-secondary {
+    animation-delay: 100ms;
+  }
+
   .feature-panel {
     position: relative;
     border: 1px solid rgba(255, 255, 255, 0.16);
@@ -335,12 +427,133 @@
   }
 }
 
+@keyframes admin-overlay-fade {
+  0% {
+    opacity: 0;
+  }
+
+  12% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes admin-brand-glitch {
+  0% {
+    transform: scale(1) rotate(0deg);
+    filter: hue-rotate(0deg) brightness(1);
+  }
+
+  18% {
+    transform: scale(1.08) rotate(-3deg);
+    filter: hue-rotate(60deg) brightness(1.25);
+  }
+
+  36% {
+    transform: scale(0.92) rotate(4deg);
+    filter: hue-rotate(155deg) brightness(1.35);
+  }
+
+  58% {
+    transform: scale(1.24) rotate(-7deg);
+    filter: hue-rotate(240deg) brightness(1.6);
+  }
+
+  100% {
+    transform: scale(2.6) rotate(18deg);
+    filter: hue-rotate(360deg) brightness(2.3);
+    opacity: 0;
+  }
+}
+
+@keyframes admin-card-evaporate {
+  0% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+    filter: blur(0);
+  }
+
+  30% {
+    transform: translateY(-1rem) rotate(-1deg) scale(1.03);
+    opacity: 1;
+  }
+
+  100% {
+    transform: translateY(4rem) rotate(10deg) scale(0.72);
+    opacity: 0;
+    filter: blur(14px);
+  }
+}
+
+@keyframes admin-orb-collapse {
+  0% {
+    opacity: 0.6;
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(12px);
+  }
+
+  45% {
+    opacity: 0.95;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(2.2);
+    filter: blur(26px);
+  }
+}
+
+@keyframes admin-burst {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.08);
+  }
+
+  22% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.85);
+  }
+
+  68% {
+    opacity: 0.92;
+    transform: translate(-50%, -50%) scale(5.8);
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(10.5);
+  }
+}
+
+@keyframes admin-ring {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.12) rotate(0deg);
+  }
+
+  28% {
+    opacity: 0.9;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(8.5) rotate(24deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
 
   .dramatic-panel::after,
+  .admin-transition-layer,
+  .admin-transition-burst,
+  .admin-transition-ring,
+  .brand-trigger,
   .orb,
   .reveal-result,
   .reveal-result::before,
