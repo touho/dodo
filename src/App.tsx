@@ -383,6 +383,22 @@ function updateTask(config: MyyraConfig, taskId: string, updater: (task: TaskDef
   };
 }
 
+function moveItem<T>(items: T[], fromIndex: number, toIndex: number): T[] {
+  if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || fromIndex >= items.length || toIndex >= items.length) {
+    return items;
+  }
+
+  const nextItems = [...items];
+  const [movedItem] = nextItems.splice(fromIndex, 1);
+
+  if (movedItem === undefined) {
+    return items;
+  }
+
+  nextItems.splice(toIndex, 0, movedItem);
+  return nextItems;
+}
+
 function getTaskSubmissions(submissions: Submission[], taskId: string) {
   return submissions
     .filter((submission) => submission.taskId === taskId)
@@ -484,7 +500,6 @@ export function App() {
     setTaskRun(null);
     setNameDraft("");
     setElapsedMs(0);
-    navigate("home");
   }
 
   function clearAnswers() {
@@ -1002,6 +1017,22 @@ function AdminScreen({ config, submissions, onBack, onClearAnswers, onResetEvery
     );
   }
 
+  function moveTask(taskId: string, direction: "up" | "down") {
+    onConfigChange((currentConfig) => {
+      const currentIndex = currentConfig.tasks.findIndex((task) => task.id === taskId);
+
+      if (currentIndex < 0) {
+        return currentConfig;
+      }
+
+      const targetIndex = direction === "up" ? currentIndex - 1 : currentIndex + 1;
+
+      return {
+        tasks: moveItem(currentConfig.tasks, currentIndex, targetIndex),
+      };
+    });
+  }
+
   function removeQuestion(taskId: string, questionId: string) {
     const confirmed = window.confirm("Poistetaanko tämä kysymys?");
 
@@ -1018,6 +1049,25 @@ function AdminScreen({ config, submissions, onBack, onClearAnswers, onResetEvery
         return {
           ...task,
           questions: task.questions.filter((question) => question.id !== questionId),
+        };
+      }),
+    );
+  }
+
+  function moveQuestion(taskId: string, questionId: string, direction: "up" | "down") {
+    onConfigChange((currentConfig) =>
+      updateTask(currentConfig, taskId, (task) => {
+        const currentIndex = task.questions.findIndex((question) => question.id === questionId);
+
+        if (currentIndex < 0) {
+          return task;
+        }
+
+        const targetIndex = direction === "up" ? currentIndex - 1 : currentIndex + 1;
+
+        return {
+          ...task,
+          questions: moveItem(task.questions, currentIndex, targetIndex),
         };
       }),
     );
@@ -1071,7 +1121,9 @@ function AdminScreen({ config, submissions, onBack, onClearAnswers, onResetEvery
             totalTaskCount={config.tasks.length}
             onBack={() => setSelectedTaskId(null)}
             onAddQuestion={addQuestion}
+            onMoveTask={moveTask}
             onRemoveTask={removeTask}
+            onMoveQuestion={moveQuestion}
             onRemoveQuestion={removeQuestion}
             onUpdateQuestionPrompt={updateQuestionPrompt}
             onUpdateOptionLabel={updateOptionLabel}
@@ -1079,32 +1131,31 @@ function AdminScreen({ config, submissions, onBack, onClearAnswers, onResetEvery
           />
         ) : (
           <div>
-            <div className="grid gap-4 xl:grid-cols-2">
+            <div className="grid gap-3 xl:grid-cols-2">
               {config.tasks.map((task, taskIndex) => (
                 <button
                   key={task.id}
                   type="button"
-                  className="feature-panel w-full p-5 text-left transition duration-200 hover:-translate-y-1 hover:border-white/25"
+                  className="feature-panel w-full p-4 text-left transition duration-200 hover:-translate-y-1 hover:border-white/25"
                   onClick={() => setSelectedTaskId(task.id)}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <p className="text-sm font-semibold tracking-[0.3em] text-white/60 uppercase">Tehtävä #{taskIndex + 1}</p>
-                      <p className="mt-2 text-sm text-white/70">{task.questions.length} kysymystä</p>
+                      <p className="text-[1.4rem] font-semibold tracking-[0.18em] text-white/60 uppercase">Tehtävä #{taskIndex + 1}</p>
                     </div>
-                    <span className="rounded-[999px] border border-white/15 bg-white/8 px-4 py-2 text-xs font-semibold tracking-[0.18em] text-white/70 uppercase">
+                    <span className="rounded-[999px] border border-white/15 bg-white/8 px-3 py-1.5 text-[0.65rem] font-semibold tracking-[0.16em] text-white/70 uppercase">
                       Avaa muokkaus
                     </span>
                   </div>
 
-                  <div className="mt-4 space-y-2">
+                  <div className="mt-3 space-y-1.5">
                     {task.questions.map((question, questionIndex) => (
-                      <div key={question.id} className="rounded-[1.4rem] border border-white/10 bg-slate-950/30 px-4 py-3">
-                        <p className="text-[0.65rem] font-semibold tracking-[0.26em] text-white/50 uppercase">Kysymys {questionIndex + 1}</p>
-                        <p className="mt-1 text-sm leading-5 text-white/85">{question.prompt}</p>
-                        <div className="mt-2 grid gap-1 text-xs leading-5 text-white/60 sm:grid-cols-2">
+                      <div key={question.id} className="rounded-[1.1rem] border border-white/10 bg-slate-950/30 px-3 py-2.5">
+                        <p className="text-[0.6rem] font-semibold tracking-[0.24em] text-white/50 uppercase">Kysymys {questionIndex + 1}</p>
+                        <p className="mt-1 text-[0.8rem] leading-[1.125rem] text-white/85">{question.prompt}</p>
+                        <div className="mt-1.5 grid gap-x-2 gap-y-0.5 text-[0.62rem] leading-[0.85rem] text-white/60 sm:grid-cols-2">
                           {question.options.map((option, optionIndex) => (
-                            <p key={option.id}>
+                            <p key={option.id} className="truncate">
                               {OPTION_LETTERS[optionIndex]}. {option.label}
                             </p>
                           ))}
@@ -1157,7 +1208,7 @@ function AdminScreen({ config, submissions, onBack, onClearAnswers, onResetEvery
       );
 
   return (
-    <section className="relative z-10 mx-auto w-full max-w-7xl pt-4 pb-24">
+    <section className="relative z-10 mx-auto w-full max-w-7xl pt-4 pb-32">
       <div className="mb-5 flex items-start justify-between gap-4">
         <button
           type="button"
@@ -1169,31 +1220,12 @@ function AdminScreen({ config, submissions, onBack, onClearAnswers, onResetEvery
         <p className="pt-1 text-right text-sm font-semibold tracking-[0.45em] text-white/65 uppercase">Admin</p>
       </div>
 
-      <div className="mb-8 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <div className="mb-8">
         <div>
           <h1 className="text-4xl font-extrabold tracking-tight text-white sm:text-5xl">Hallitse tehtäviä ja vastauksia</h1>
           <p className="mt-4 max-w-3xl text-base leading-7 text-white/75 sm:text-lg">
             Muokkaukset ohittavat oletusasetukset heti.
           </p>
-        </div>
-
-        <div className="flex flex-wrap gap-3">
-          <button
-            type="button"
-            className="rounded-[999px] border border-rose-300/40 bg-rose-500/15 px-6 py-3 text-base font-semibold text-rose-50 transition hover:bg-rose-500/25"
-            onClick={onClearAnswers}
-          >
-            Tyhjennä vastaukset
-          </button>
-          {activeTab === "tasks" && (
-            <button
-              type="button"
-              className="rounded-[999px] border border-rose-300/40 bg-rose-500/15 px-6 py-3 text-base font-semibold text-rose-50 transition hover:bg-rose-500/25"
-              onClick={onResetEverything}
-            >
-              Resetoi kaikki
-            </button>
-          )}
         </div>
       </div>
 
@@ -1229,6 +1261,29 @@ function AdminScreen({ config, submissions, onBack, onClearAnswers, onResetEvery
       </div>
 
       {content}
+
+      <div className="mt-14 mb-12 flex justify-center">
+        <div className="flex flex-wrap justify-center gap-3">
+          {activeTab === "answers" && (
+            <button
+              type="button"
+              className="rounded-[999px] border border-rose-300/40 bg-rose-500/15 px-6 py-3 text-base font-semibold text-rose-50 transition hover:bg-rose-500/25"
+              onClick={onClearAnswers}
+            >
+              Tyhjennä vastaukset
+            </button>
+          )}
+          {activeTab === "tasks" && (
+            <button
+              type="button"
+              className="rounded-[999px] border border-rose-300/40 bg-rose-500/15 px-6 py-3 text-base font-semibold text-rose-50 transition hover:bg-rose-500/25"
+              onClick={onResetEverything}
+            >
+              Resetoi kaikki
+            </button>
+          )}
+        </div>
+      </div>
     </section>
   );
 }
@@ -1239,7 +1294,9 @@ type TaskEditorViewProps = {
   totalTaskCount: number;
   onBack: () => void;
   onAddQuestion: (taskId: string) => void;
+  onMoveTask: (taskId: string, direction: "up" | "down") => void;
   onRemoveTask: (taskId: string) => void;
+  onMoveQuestion: (taskId: string, questionId: string, direction: "up" | "down") => void;
   onRemoveQuestion: (taskId: string, questionId: string) => void;
   onUpdateQuestionPrompt: (taskId: string, questionId: string, prompt: string) => void;
   onUpdateOptionLabel: (taskId: string, questionId: string, optionId: string, label: string) => void;
@@ -1252,15 +1309,17 @@ function TaskEditorView({
   totalTaskCount,
   onBack,
   onAddQuestion,
+  onMoveTask,
   onRemoveTask,
+  onMoveQuestion,
   onRemoveQuestion,
   onUpdateQuestionPrompt,
   onUpdateOptionLabel,
   onUpdateCorrectAnswer,
 }: TaskEditorViewProps) {
   return (
-    <article className="feature-panel p-6 sm:p-8">
-      <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+    <article className="feature-panel p-5 sm:p-6">
+      <div className="mb-5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div>
           <button
             type="button"
@@ -1269,16 +1328,34 @@ function TaskEditorView({
           >
             Takaisin tehtäviin
           </button>
-          <p className="mt-4 text-sm font-semibold tracking-[0.35em] text-white/60 uppercase">Tehtävä #{taskIndex + 1}</p>
-          <p className="mt-2 text-base text-white/75">{task.questions.length} kysymystä</p>
+          <p className="mt-3 text-xs font-semibold tracking-[0.32em] text-white/60 uppercase">Tehtävä #{taskIndex + 1}</p>
+          <p className="mt-1 text-sm text-white/75">{task.questions.length} kysymystä</p>
         </div>
-        <div className="flex flex-wrap gap-3">
-          <button type="button" className="rounded-[999px] border border-white/20 bg-white/10 px-5 py-2 text-sm font-semibold text-white transition hover:bg-white/15" onClick={() => onAddQuestion(task.id)}>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="rounded-[999px] border border-white/20 bg-white/10 px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-40"
+            onClick={() => onMoveTask(task.id, "up")}
+            disabled={taskIndex === 0}
+            aria-label="Siirrä tehtävä ylös"
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            className="rounded-[999px] border border-white/20 bg-white/10 px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-40"
+            onClick={() => onMoveTask(task.id, "down")}
+            disabled={taskIndex >= totalTaskCount - 1}
+            aria-label="Siirrä tehtävä alas"
+          >
+            ↓
+          </button>
+          <button type="button" className="rounded-[999px] border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/15" onClick={() => onAddQuestion(task.id)}>
             Lisää kysymys
           </button>
           <button
             type="button"
-            className="rounded-[999px] border border-rose-300/40 bg-rose-500/15 px-5 py-2 text-sm font-semibold text-rose-50 transition hover:bg-rose-500/25"
+            className="rounded-[999px] border border-rose-300/40 bg-rose-500/15 px-4 py-2 text-xs font-semibold text-rose-50 transition hover:bg-rose-500/25"
             onClick={() => onRemoveTask(task.id)}
             disabled={totalTaskCount <= 1}
           >
@@ -1287,52 +1364,72 @@ function TaskEditorView({
         </div>
       </div>
 
-      <div className="grid gap-6">
+      <div className="grid gap-4">
         {task.questions.map((question, questionIndex) => (
-          <div key={question.id} className="rounded-[2rem] border border-white/12 bg-slate-950/30 p-5 sm:p-6">
-            <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-              <p className="text-sm font-semibold tracking-[0.28em] text-white/60 uppercase">Kysymys {questionIndex + 1}</p>
-              <button
-                type="button"
-                className="rounded-[999px] border border-white/15 bg-white/8 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/12"
-                onClick={() => onRemoveQuestion(task.id, question.id)}
-                disabled={task.questions.length <= 1}
-              >
-                Poista kysymys
-              </button>
+          <div key={question.id} className="rounded-[1.5rem] border border-white/12 bg-slate-950/30 p-4 sm:p-[1.125rem]">
+            <div className="mb-3 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+              <p className="text-[0.7rem] font-semibold tracking-[0.24em] text-white/60 uppercase">Kysymys {questionIndex + 1}</p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className="rounded-[999px] border border-white/15 bg-white/8 px-3 py-1.5 text-[0.7rem] font-semibold text-white transition hover:bg-white/12 disabled:cursor-not-allowed disabled:opacity-40"
+                  onClick={() => onMoveQuestion(task.id, question.id, "up")}
+                  disabled={questionIndex === 0}
+                  aria-label="Siirrä kysymys ylös"
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  className="rounded-[999px] border border-white/15 bg-white/8 px-3 py-1.5 text-[0.7rem] font-semibold text-white transition hover:bg-white/12 disabled:cursor-not-allowed disabled:opacity-40"
+                  onClick={() => onMoveQuestion(task.id, question.id, "down")}
+                  disabled={questionIndex >= task.questions.length - 1}
+                  aria-label="Siirrä kysymys alas"
+                >
+                  ↓
+                </button>
+                <button
+                  type="button"
+                  className="rounded-[999px] border border-white/15 bg-white/8 px-3 py-1.5 text-[0.7rem] font-semibold text-white transition hover:bg-white/12"
+                  onClick={() => onRemoveQuestion(task.id, question.id)}
+                  disabled={task.questions.length <= 1}
+                >
+                  Poista kysymys
+                </button>
+              </div>
             </div>
 
             <label className="block">
-              <span className="mb-2 block text-sm font-semibold tracking-[0.2em] text-white/60 uppercase">Kysymys</span>
+              <span className="mb-1.5 block text-[0.68rem] font-semibold tracking-[0.18em] text-white/60 uppercase">Kysymys</span>
               <textarea
                 value={question.prompt}
                 onChange={(event) => onUpdateQuestionPrompt(task.id, question.id, event.target.value)}
                 rows={2}
-                className="w-full rounded-[1.4rem] border border-white/15 bg-white/95 px-4 py-3 text-base font-semibold text-slate-950 outline-none transition focus:border-rose-400 focus:ring-4 focus:ring-rose-300/40"
+                className="w-full rounded-[1.1rem] border border-white/15 bg-white/95 px-3 py-2.5 text-sm font-semibold text-slate-950 outline-none transition focus:border-rose-400 focus:ring-4 focus:ring-rose-300/40"
               />
             </label>
 
-            <div className="mt-5 grid gap-3">
+            <div className="mt-3 grid gap-2">
               {question.options.map((option, optionIndex) => (
                 <label
                   key={option.id}
-                  className="flex flex-col gap-3 rounded-[1.5rem] border border-white/12 bg-white/6 p-4 sm:flex-row sm:items-center"
+                  className="grid grid-cols-[2rem,minmax(0,1fr)] items-center gap-2 rounded-[1rem] border border-white/12 bg-white/6 px-2.5 py-2 sm:grid-cols-[2rem,minmax(0,1fr),auto]"
                 >
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white/12 text-lg font-black text-white">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/12 text-sm font-black text-white">
                     {OPTION_LETTERS[optionIndex]}
                   </span>
                   <input
                     value={option.label}
                     onChange={(event) => onUpdateOptionLabel(task.id, question.id, option.id, event.target.value)}
-                    className="min-w-0 flex-1 rounded-[1.2rem] border border-white/15 bg-white/95 px-4 py-3 text-base font-semibold text-slate-950 outline-none transition focus:border-rose-400 focus:ring-4 focus:ring-rose-300/40"
+                    className="min-w-0 rounded-[0.9rem] border border-white/15 bg-white/95 px-2.5 py-2 text-[0.72rem] font-semibold text-slate-950 outline-none transition focus:border-rose-400 focus:ring-4 focus:ring-rose-300/40"
                   />
-                  <span className="inline-flex items-center gap-3 rounded-[999px] border border-white/15 bg-white/8 px-4 py-2 text-sm font-semibold text-white">
+                  <span className="col-span-2 inline-flex items-center justify-self-start gap-1.5 rounded-[999px] border border-white/15 bg-white/8 px-2.5 py-1.5 text-[0.62rem] font-semibold whitespace-nowrap text-white sm:col-span-1 sm:justify-self-auto">
                     <input
                       type="radio"
                       name={`correct-${question.id}`}
                       checked={question.correctOptionId === option.id}
                       onChange={() => onUpdateCorrectAnswer(task.id, question.id, option.id)}
-                      className="h-4 w-4 accent-rose-500"
+                      className="h-3.5 w-3.5 accent-rose-500"
                     />
                     Oikea
                   </span>
