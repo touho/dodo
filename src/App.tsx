@@ -327,6 +327,13 @@ function formatDuration(ms: number): string {
   return `${(ms / 1000).toFixed(1)}s`;
 }
 
+function formatSubmissionTime(timestamp: string): string {
+  return new Date(timestamp).toLocaleTimeString("fi-FI", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 function clearMyyraStorage(): void {
   if (typeof window === "undefined") {
     return;
@@ -376,27 +383,10 @@ function updateTask(config: MyyraConfig, taskId: string, updater: (task: TaskDef
   };
 }
 
-function getQuestionResponses(submissions: Submission[], taskId: string, questionId: string) {
+function getTaskSubmissions(submissions: Submission[], taskId: string) {
   return submissions
     .filter((submission) => submission.taskId === taskId)
-    .flatMap((submission) => {
-      const answer = submission.answers.find((item) => item.questionId === questionId);
-
-      if (!answer) {
-        return [];
-      }
-
-      return [
-        {
-          submissionId: submission.id,
-          playerName: submission.playerName,
-          selectedLabel: answer.selectedLabel,
-          correct: answer.correct,
-          totalDurationMs: submission.totalDurationMs,
-          completedAt: submission.completedAt,
-        },
-      ];
-    });
+    .sort((left, right) => new Date(right.completedAt).getTime() - new Date(left.completedAt).getTime());
 }
 
 export function App() {
@@ -480,7 +470,7 @@ export function App() {
   }
 
   function resetEverything() {
-    const confirmed = window.confirm("Tyhjennetaanko kaikki Myyra-tiedot ja palautetaanko oletustehtavat?");
+    const confirmed = window.confirm("Tyhjennetaanko kaikki Dodo-tiedot ja palautetaanko oletustehtavat?");
 
     if (!confirmed) {
       return;
@@ -653,13 +643,10 @@ function HomeScreen({ taskCount, onOpenTask, onOpenDrop }: HomeScreenProps) {
     <section className="relative z-10 mx-auto flex min-h-[calc(100vh-3rem)] w-full max-w-6xl flex-col justify-center">
       <div className="mx-auto mb-10 text-center">
         <p className="mb-4 text-sm font-semibold tracking-[0.45em] text-white/70 uppercase">Synttarien salainen peli</p>
-        <h1 className="brand-word text-6xl text-white sm:text-7xl lg:text-8xl">Myyrä</h1>
-        <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-white/80 sm:text-lg">
-          Valitse tehtava, vastaa nopeasti ja pidä nappia pohjassa kolme sekuntia, jos haluat paljastaa kuka tipahtaa.
-        </p>
+        <h1 className="brand-word text-6xl text-white sm:text-7xl lg:text-8xl">Dodo</h1>
       </div>
 
-      <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-5 md:grid-cols-3">
         {Array.from({ length: taskCount }, (_, index) => (
           <TaskCard
             key={index + 1}
@@ -732,17 +719,9 @@ function TaskCard({ taskNumber, onOpenTask, onOpenDrop }: TaskCardProps) {
         className="pointer-events-none absolute inset-x-0 bottom-0 bg-white/20 transition-all duration-75"
         style={{ height: `${progress * 100}%` }}
       />
-      <div className="relative z-10 flex h-full flex-col justify-between">
-        <div className="flex items-center justify-between text-sm font-semibold tracking-[0.25em] text-white/75 uppercase">
-          <span>Tehtava</span>
-          <span>{String(taskNumber).padStart(2, "0")}</span>
-        </div>
-        <div className="space-y-4">
-          <p className="text-6xl font-black tracking-tight text-white sm:text-7xl">{taskNumber}</p>
-          <p className="max-w-xs text-sm leading-6 text-white/80">
-            Napauta avataksesi kysymykset. Pida pohjassa paljastaaksesi kuka tippuu.
-          </p>
-        </div>
+      <div className="relative z-10 flex h-full flex-col items-center justify-center text-center">
+        <p className="mb-4 text-sm font-semibold tracking-[0.25em] text-white/75 uppercase">Tehtävä</p>
+        <p className="text-6xl font-black tracking-tight text-white sm:text-7xl">{taskNumber}</p>
       </div>
     </button>
   );
@@ -764,7 +743,7 @@ function TaskScreen({ task, taskNumber, nameDraft, taskRun, elapsedMs, onNameCha
   if (!task) {
     return (
       <FallbackCard
-        title={`Tehtava #${taskNumber} ei loytynyt`}
+        title={`Tehtävä #${taskNumber} ei loytynyt`}
         description="Tama tehtava on poistettu tai sen numero muuttui adminissa."
         actionLabel="Takaisin etusivulle"
         onAction={onHome}
@@ -780,8 +759,7 @@ function TaskScreen({ task, taskNumber, nameDraft, taskRun, elapsedMs, onNameCha
     return (
       <section className="relative z-10 mx-auto flex min-h-[calc(100vh-3rem)] w-full max-w-4xl items-center justify-center">
         <div className="feature-panel w-full max-w-3xl p-8 sm:p-12">
-          <p className="text-sm font-semibold tracking-[0.4em] text-white/70 uppercase">Tehtava #{taskNumber}</p>
-          <h2 className="mt-4 text-4xl font-black tracking-tight text-white sm:text-5xl">Valmis pieneen Myyra-koitokseen?</h2>
+          <h2 className="text-4xl font-bold tracking-tight text-white sm:text-5xl">Tehtävä #{taskNumber}</h2>
           <p className="mt-4 max-w-2xl text-base leading-7 text-white/75 sm:text-lg">
             Kirjoita nimesi ja paina aloitusta. Ajastin kaynnistyy heti, kun kysymykset alkavat.
           </p>
@@ -821,8 +799,8 @@ function TaskScreen({ task, taskNumber, nameDraft, taskRun, elapsedMs, onNameCha
     return (
       <section className="relative z-10 mx-auto flex min-h-[calc(100vh-3rem)] w-full max-w-4xl items-center justify-center">
         <div className="feature-panel w-full max-w-3xl p-8 text-center sm:p-12">
-          <p className="text-sm font-semibold tracking-[0.4em] text-white/70 uppercase">Tehtava #{taskNumber} valmis</p>
-          <h2 className="mt-5 text-4xl font-black tracking-tight text-white sm:text-5xl">
+          <p className="text-sm font-semibold tracking-[0.4em] text-white/70 uppercase">Tehtävä #{taskNumber} valmis</p>
+          <h2 className="mt-5 text-4xl font-extrabold tracking-tight text-white sm:text-5xl">
             Kiitos vastauksesta, {taskRun.playerName}
           </h2>
           <p className="mt-4 text-lg text-white/80">Aikasi: {formatDuration(timerValue)}</p>
@@ -842,7 +820,7 @@ function TaskScreen({ task, taskNumber, nameDraft, taskRun, elapsedMs, onNameCha
     return (
       <FallbackCard
         title="Kysymysta ei loytynyt"
-        description="Tehtavan rakenne muuttui kesken pelin."
+        description="Tehtävän rakenne muuttui kesken pelin."
         actionLabel="Takaisin etusivulle"
         onAction={onHome}
       />
@@ -853,14 +831,14 @@ function TaskScreen({ task, taskNumber, nameDraft, taskRun, elapsedMs, onNameCha
     <section className="relative z-10 mx-auto flex min-h-[calc(100vh-3rem)] w-full max-w-5xl flex-col justify-center">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="text-sm font-semibold tracking-[0.35em] text-white/65 uppercase">Tehtava #{taskNumber}</p>
+          <p className="text-sm font-semibold tracking-[0.35em] text-white/65 uppercase">Tehtävä #{taskNumber}</p>
           <p className="mt-2 text-base font-semibold text-white/80">{progressLabel}</p>
         </div>
         <div className="timer-pill">{formatDuration(timerValue)}</div>
       </div>
 
       <div className="feature-panel p-7 sm:p-10">
-        <h2 className="max-w-3xl text-3xl font-black leading-tight tracking-tight text-white sm:text-4xl lg:text-5xl">
+        <h2 className="max-w-3xl text-3xl font-bold leading-tight tracking-tight text-white sm:text-4xl lg:text-5xl">
           {activeQuestion.prompt}
         </h2>
 
@@ -911,7 +889,7 @@ function DropScreen({ task, taskNumber, result, onBack }: DropScreenProps) {
   if (!task) {
     return (
       <FallbackCard
-        title={`Tehtava #${taskNumber} ei loytynyt`}
+        title={`Tehtävä #${taskNumber} ei loytynyt`}
         description="Paljastusta ei voi tehda, koska tehtava puuttuu."
         actionLabel="Takaisin etusivulle"
         onAction={onBack}
@@ -924,7 +902,7 @@ function DropScreen({ task, taskNumber, result, onBack }: DropScreenProps) {
       <div className="dramatic-panel w-full max-w-4xl rounded-[2.6rem] px-6 py-12 sm:px-10 sm:py-16">
         <p className="text-sm font-semibold tracking-[0.55em] text-white/55 uppercase">Ratkaisuhetki</p>
         <h2 className="mt-5 text-4xl font-black leading-tight tracking-tight text-white sm:text-6xl">
-          Kuka tippuu tehtavassa #{taskNumber}?
+          Kuka tippuu tehtävässä #{taskNumber}?
         </h2>
 
         {!revealed && (
@@ -943,21 +921,16 @@ function DropScreen({ task, taskNumber, result, onBack }: DropScreenProps) {
         )}
 
         {revealed && result && (
-          <div className="mt-12 space-y-4">
-            <p className="text-base font-semibold tracking-[0.35em] text-amber-200 uppercase">Tehtavan myyra?</p>
-            <p className="text-5xl font-black tracking-tight text-white sm:text-7xl">{result.playerName}</p>
-            <p className="mx-auto max-w-2xl text-lg leading-8 text-white/80">
-              Vaariin meni {result.wrongAnswers} kysymysta. Tasatilanteessa ratkaisi hitaampi kokonaisaika:
-              {" "}
-              {formatDuration(result.totalDurationMs)}.
-            </p>
+          <div className="reveal-result mt-12 space-y-4">
+            <p className="reveal-kicker text-base font-semibold tracking-[0.35em] text-amber-200 uppercase">Tehtävän dodo?</p>
+            <p className="reveal-name text-5xl font-extrabold tracking-tight text-white sm:text-7xl">{result.playerName}</p>
           </div>
         )}
 
         {revealed && !result && (
-          <div className="mt-12 space-y-4">
-            <p className="text-4xl font-black tracking-tight text-white sm:text-5xl">Ei viela vastauksia</p>
-            <p className="mx-auto max-w-xl text-lg leading-8 text-white/80">Anna ensin jonkun suorittaa tehtava, niin paljastus toimii.</p>
+          <div className="reveal-result mt-12 space-y-4">
+            <p className="reveal-name text-4xl font-extrabold tracking-tight text-white sm:text-5xl">Ei viela vastauksia</p>
+            <p className="reveal-copy mx-auto max-w-xl text-lg leading-8 text-white/80">Anna ensin jonkun suorittaa tehtava, niin paljastus toimii.</p>
           </div>
         )}
 
@@ -982,16 +955,29 @@ type AdminScreenProps = {
   onConfigChange: (updater: (config: MyyraConfig) => MyyraConfig) => void;
 };
 
+type AdminTab = "tasks" | "answers";
+
 function AdminScreen({ config, submissions, onBack, onClearAnswers, onResetEverything, onConfigChange }: AdminScreenProps) {
-  const totalQuestionCount = config.tasks.reduce((sum, task) => sum + task.questions.length, 0);
+  const [activeTab, setActiveTab] = useState<AdminTab>("tasks");
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const selectedTask = selectedTaskId ? config.tasks.find((task) => task.id === selectedTaskId) ?? null : null;
 
   function addTask() {
+    const nextTask = createTask(config.tasks.length + 1);
     onConfigChange((currentConfig) => ({
-      tasks: [...currentConfig.tasks, createTask(currentConfig.tasks.length + 1)],
+      tasks: [...currentConfig.tasks, nextTask],
     }));
+    setActiveTab("tasks");
+    setSelectedTaskId(nextTask.id);
   }
 
   function removeTask(taskId: string) {
+    const confirmed = window.confirm("Poistetaanko tämä tehtävä?");
+
+    if (!confirmed) {
+      return;
+    }
+
     onConfigChange((currentConfig) => {
       if (currentConfig.tasks.length <= 1) {
         return currentConfig;
@@ -1001,6 +987,10 @@ function AdminScreen({ config, submissions, onBack, onClearAnswers, onResetEvery
         tasks: currentConfig.tasks.filter((task) => task.id !== taskId),
       };
     });
+
+    if (selectedTaskId === taskId) {
+      setSelectedTaskId(null);
+    }
   }
 
   function addQuestion(taskId: string) {
@@ -1013,6 +1003,12 @@ function AdminScreen({ config, submissions, onBack, onClearAnswers, onResetEvery
   }
 
   function removeQuestion(taskId: string, questionId: string) {
+    const confirmed = window.confirm("Poistetaanko tämä kysymys?");
+
+    if (!confirmed) {
+      return;
+    }
+
     onConfigChange((currentConfig) =>
       updateTask(currentConfig, taskId, (task) => {
         if (task.questions.length <= 1) {
@@ -1065,174 +1061,385 @@ function AdminScreen({ config, submissions, onBack, onClearAnswers, onResetEvery
     );
   }
 
+  const content = activeTab === "tasks"
+    ? (
+        selectedTask ? (
+          <TaskEditorView
+            key={selectedTask.id}
+            task={selectedTask}
+            taskIndex={config.tasks.findIndex((task) => task.id === selectedTask.id)}
+            totalTaskCount={config.tasks.length}
+            onBack={() => setSelectedTaskId(null)}
+            onAddQuestion={addQuestion}
+            onRemoveTask={removeTask}
+            onRemoveQuestion={removeQuestion}
+            onUpdateQuestionPrompt={updateQuestionPrompt}
+            onUpdateOptionLabel={updateOptionLabel}
+            onUpdateCorrectAnswer={updateCorrectAnswer}
+          />
+        ) : (
+          <div>
+            <div className="grid gap-4 xl:grid-cols-2">
+              {config.tasks.map((task, taskIndex) => (
+                <button
+                  key={task.id}
+                  type="button"
+                  className="feature-panel w-full p-5 text-left transition duration-200 hover:-translate-y-1 hover:border-white/25"
+                  onClick={() => setSelectedTaskId(task.id)}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-semibold tracking-[0.3em] text-white/60 uppercase">Tehtävä #{taskIndex + 1}</p>
+                      <p className="mt-2 text-sm text-white/70">{task.questions.length} kysymystä</p>
+                    </div>
+                    <span className="rounded-[999px] border border-white/15 bg-white/8 px-4 py-2 text-xs font-semibold tracking-[0.18em] text-white/70 uppercase">
+                      Avaa muokkaus
+                    </span>
+                  </div>
+
+                  <div className="mt-4 space-y-2">
+                    {task.questions.map((question, questionIndex) => (
+                      <div key={question.id} className="rounded-[1.4rem] border border-white/10 bg-slate-950/30 px-4 py-3">
+                        <p className="text-[0.65rem] font-semibold tracking-[0.26em] text-white/50 uppercase">Kysymys {questionIndex + 1}</p>
+                        <p className="mt-1 text-sm leading-5 text-white/85">{question.prompt}</p>
+                        <div className="mt-2 grid gap-1 text-xs leading-5 text-white/60 sm:grid-cols-2">
+                          {question.options.map((option, optionIndex) => (
+                            <p key={option.id}>
+                              {OPTION_LETTERS[optionIndex]}. {option.label}
+                            </p>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            <div className="mt-6 flex justify-center">
+              <button type="button" className="glow-button rounded-[999px] px-6 py-3 text-base font-black text-slate-950" onClick={addTask}>
+                Lisää tehtävä
+              </button>
+            </div>
+          </div>
+        )
+      )
+    : (
+        selectedTask ? (
+          <TaskAnswersView
+            key={selectedTask.id}
+            task={selectedTask}
+            taskIndex={config.tasks.findIndex((task) => task.id === selectedTask.id)}
+            submissions={getTaskSubmissions(submissions, selectedTask.id)}
+            onBack={() => setSelectedTaskId(null)}
+          />
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {config.tasks.map((task, taskIndex) => {
+              const taskSubmissionCount = getTaskSubmissions(submissions, task.id).length;
+
+              return (
+                <button
+                  key={task.id}
+                  type="button"
+                  className="feature-panel min-h-44 w-full p-6 text-left transition duration-200 hover:-translate-y-1 hover:border-white/25"
+                  onClick={() => setSelectedTaskId(task.id)}
+                >
+                  <p className="text-sm font-semibold tracking-[0.3em] text-white/55 uppercase">Tehtävä #{taskIndex + 1}</p>
+                  <p className="mt-5 text-4xl font-bold tracking-tight text-white">{taskSubmissionCount}</p>
+                  <p className="mt-2 text-base font-semibold text-white/75">vastausta</p>
+                  <p className="mt-5 text-sm leading-6 text-white/65">{task.questions.length} kysymystä</p>
+                </button>
+              );
+            })}
+          </div>
+        )
+      );
+
   return (
-    <section className="relative z-10 mx-auto w-full max-w-7xl py-4">
+    <section className="relative z-10 mx-auto w-full max-w-7xl pt-4 pb-24">
+      <div className="mb-5 flex items-start justify-between gap-4">
+        <button
+          type="button"
+          className="rounded-[999px] border border-white/20 bg-white/10 px-6 py-3 text-base font-semibold text-white transition hover:bg-white/15"
+          onClick={onBack}
+        >
+          Takaisin
+        </button>
+        <p className="pt-1 text-right text-sm font-semibold tracking-[0.45em] text-white/65 uppercase">Admin</p>
+      </div>
+
       <div className="mb-8 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="text-sm font-semibold tracking-[0.45em] text-white/65 uppercase">Admin</p>
-          <h1 className="mt-3 text-4xl font-black tracking-tight text-white sm:text-5xl">Muokkaa tehtavia ja tarkista vastaukset</h1>
+          <h1 className="text-4xl font-extrabold tracking-tight text-white sm:text-5xl">Hallitse tehtäviä ja vastauksia</h1>
           <p className="mt-4 max-w-3xl text-base leading-7 text-white/75 sm:text-lg">
-            Kaikki tallennetaan selaimen localStorageen avaimilla, joissa on myyra-etuliite. Muokkaukset ohittavat
-            oletusasetukset heti.
+            Muokkaukset ohittavat oletusasetukset heti.
           </p>
         </div>
 
         <div className="flex flex-wrap gap-3">
-          <button type="button" className="glow-button rounded-[999px] px-6 py-3 text-base font-black text-slate-950" onClick={addTask}>
-            Lisaa tehtava
+          <button
+            type="button"
+            className="rounded-[999px] border border-rose-300/40 bg-rose-500/15 px-6 py-3 text-base font-semibold text-rose-50 transition hover:bg-rose-500/25"
+            onClick={onClearAnswers}
+          >
+            Tyhjennä vastaukset
           </button>
-          <button type="button" className="rounded-[999px] border border-white/20 bg-white/10 px-6 py-3 text-base font-semibold text-white transition hover:bg-white/15" onClick={onClearAnswers}>
-            Tyhjenna vastaukset
-          </button>
-          <button type="button" className="rounded-[999px] border border-rose-300/40 bg-rose-500/15 px-6 py-3 text-base font-semibold text-rose-50 transition hover:bg-rose-500/25" onClick={onResetEverything}>
-            Resetoi kaikki
-          </button>
-          <button type="button" className="rounded-[999px] border border-white/20 bg-white/10 px-6 py-3 text-base font-semibold text-white transition hover:bg-white/15" onClick={onBack}>
-            Takaisin
-          </button>
+          {activeTab === "tasks" && (
+            <button
+              type="button"
+              className="rounded-[999px] border border-rose-300/40 bg-rose-500/15 px-6 py-3 text-base font-semibold text-rose-50 transition hover:bg-rose-500/25"
+              onClick={onResetEverything}
+            >
+              Resetoi kaikki
+            </button>
+          )}
         </div>
       </div>
 
-      <div className="mb-8 grid gap-4 md:grid-cols-3">
-        <SummaryCard label="Tehtavia" value={String(config.tasks.length)} />
-        <SummaryCard label="Kysymyksia" value={String(totalQuestionCount)} />
-        <SummaryCard label="Vastauksia" value={String(submissions.length)} />
+      <div className="mb-6 flex flex-wrap gap-3">
+        <button
+          type="button"
+          className={`rounded-[999px] px-5 py-3 text-sm font-semibold tracking-[0.22em] uppercase transition ${
+            activeTab === "tasks"
+              ? "bg-white text-slate-950"
+              : "border border-white/15 bg-white/8 text-white hover:bg-white/12"
+          }`}
+          onClick={() => {
+            setActiveTab("tasks");
+            setSelectedTaskId(null);
+          }}
+        >
+          Tehtävät
+        </button>
+        <button
+          type="button"
+          className={`rounded-[999px] px-5 py-3 text-sm font-semibold tracking-[0.22em] uppercase transition ${
+            activeTab === "answers"
+              ? "bg-white text-slate-950"
+              : "border border-white/15 bg-white/8 text-white hover:bg-white/12"
+          }`}
+          onClick={() => {
+            setActiveTab("answers");
+            setSelectedTaskId(null);
+          }}
+        >
+          Vastaukset
+        </button>
       </div>
 
-      <div className="grid gap-6">
-        {config.tasks.map((task, taskIndex) => (
-          <article key={task.id} className="feature-panel p-6 sm:p-8">
-            <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-              <div>
-                <p className="text-sm font-semibold tracking-[0.35em] text-white/60 uppercase">Tehtava #{taskIndex + 1}</p>
-                <p className="mt-2 text-base text-white/75">{task.questions.length} kysymysta</p>
-              </div>
-              <div className="flex flex-wrap gap-3">
-                <button type="button" className="rounded-[999px] border border-white/20 bg-white/10 px-5 py-2 text-sm font-semibold text-white transition hover:bg-white/15" onClick={() => addQuestion(task.id)}>
-                  Lisaa kysymys
-                </button>
-                <button type="button" className="rounded-[999px] border border-rose-300/40 bg-rose-500/15 px-5 py-2 text-sm font-semibold text-rose-50 transition hover:bg-rose-500/25" onClick={() => removeTask(task.id)} disabled={config.tasks.length <= 1}>
-                  Poista tehtava
-                </button>
-              </div>
-            </div>
-
-            <div className="grid gap-6">
-              {task.questions.map((question, questionIndex) => {
-                const responses = getQuestionResponses(submissions, task.id, question.id);
-
-                return (
-                  <div key={question.id} className="rounded-[2rem] border border-white/12 bg-slate-950/30 p-5 sm:p-6">
-                    <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                      <p className="text-sm font-semibold tracking-[0.28em] text-white/60 uppercase">
-                        Kysymys {questionIndex + 1}
-                      </p>
-                      <button
-                        type="button"
-                        className="rounded-[999px] border border-white/15 bg-white/8 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/12"
-                        onClick={() => removeQuestion(task.id, question.id)}
-                        disabled={task.questions.length <= 1}
-                      >
-                        Poista kysymys
-                      </button>
-                    </div>
-
-                    <label className="block">
-                      <span className="mb-2 block text-sm font-semibold tracking-[0.2em] text-white/60 uppercase">Kysymys</span>
-                      <textarea
-                        value={question.prompt}
-                        onChange={(event) => updateQuestionPrompt(task.id, question.id, event.target.value)}
-                        rows={2}
-                        className="w-full rounded-[1.4rem] border border-white/15 bg-white/95 px-4 py-3 text-base font-semibold text-slate-950 outline-none transition focus:border-rose-400 focus:ring-4 focus:ring-rose-300/40"
-                      />
-                    </label>
-
-                    <div className="mt-5 grid gap-3">
-                      {question.options.map((option, optionIndex) => (
-                        <label
-                          key={option.id}
-                          className="flex flex-col gap-3 rounded-[1.5rem] border border-white/12 bg-white/6 p-4 sm:flex-row sm:items-center"
-                        >
-                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white/12 text-lg font-black text-white">
-                            {OPTION_LETTERS[optionIndex]}
-                          </span>
-                          <input
-                            value={option.label}
-                            onChange={(event) => updateOptionLabel(task.id, question.id, option.id, event.target.value)}
-                            className="min-w-0 flex-1 rounded-[1.2rem] border border-white/15 bg-white/95 px-4 py-3 text-base font-semibold text-slate-950 outline-none transition focus:border-rose-400 focus:ring-4 focus:ring-rose-300/40"
-                          />
-                          <span className="inline-flex items-center gap-3 rounded-[999px] border border-white/15 bg-white/8 px-4 py-2 text-sm font-semibold text-white">
-                            <input
-                              type="radio"
-                              name={`correct-${question.id}`}
-                              checked={question.correctOptionId === option.id}
-                              onChange={() => updateCorrectAnswer(task.id, question.id, option.id)}
-                              className="h-4 w-4 accent-rose-500"
-                            />
-                            Oikea
-                          </span>
-                        </label>
-                      ))}
-                    </div>
-
-                    <div className="mt-6 rounded-[1.6rem] border border-white/12 bg-slate-950/35 p-4">
-                      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                        <p className="text-sm font-semibold tracking-[0.24em] text-white/60 uppercase">Tallennetut vastaukset</p>
-                        <p className="text-sm font-semibold text-white/55">{responses.length} kpl</p>
-                      </div>
-
-                      {responses.length > 0 ? (
-                        <div className="grid gap-3">
-                          {responses.map((response) => (
-                            <div
-                              key={response.submissionId}
-                              className="flex flex-col gap-2 rounded-[1.3rem] border border-white/10 bg-white/6 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-                            >
-                              <div>
-                                <p className="text-base font-bold text-white">{response.playerName}</p>
-                                <p className="text-sm text-white/70">
-                                  Vastasi: {response.selectedLabel} • {new Date(response.completedAt).toLocaleString("fi-FI")}
-                                </p>
-                              </div>
-                              <div className="flex items-center gap-3">
-                                <span
-                                  className={`rounded-[999px] px-3 py-1 text-sm font-black ${
-                                    response.correct ? "bg-emerald-400/20 text-emerald-100" : "bg-rose-400/20 text-rose-100"
-                                  }`}
-                                >
-                                  {response.correct ? "Oikein" : "Vaarin"}
-                                </span>
-                                <span className="text-sm font-semibold text-white/70">{formatDuration(response.totalDurationMs)}</span>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="text-sm leading-6 text-white/65">Tahan kysymykseen ei ole viela tallennettu vastauksia.</p>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </article>
-        ))}
-      </div>
+      {content}
     </section>
   );
 }
 
-type SummaryCardProps = {
-  label: string;
-  value: string;
+type TaskEditorViewProps = {
+  task: TaskDefinition;
+  taskIndex: number;
+  totalTaskCount: number;
+  onBack: () => void;
+  onAddQuestion: (taskId: string) => void;
+  onRemoveTask: (taskId: string) => void;
+  onRemoveQuestion: (taskId: string, questionId: string) => void;
+  onUpdateQuestionPrompt: (taskId: string, questionId: string, prompt: string) => void;
+  onUpdateOptionLabel: (taskId: string, questionId: string, optionId: string, label: string) => void;
+  onUpdateCorrectAnswer: (taskId: string, questionId: string, optionId: string) => void;
 };
 
-function SummaryCard({ label, value }: SummaryCardProps) {
+function TaskEditorView({
+  task,
+  taskIndex,
+  totalTaskCount,
+  onBack,
+  onAddQuestion,
+  onRemoveTask,
+  onRemoveQuestion,
+  onUpdateQuestionPrompt,
+  onUpdateOptionLabel,
+  onUpdateCorrectAnswer,
+}: TaskEditorViewProps) {
   return (
-    <div className="feature-panel p-5">
-      <p className="text-sm font-semibold tracking-[0.28em] text-white/60 uppercase">{label}</p>
-      <p className="mt-3 text-4xl font-black tracking-tight text-white">{value}</p>
-    </div>
+    <article className="feature-panel p-6 sm:p-8">
+      <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div>
+          <button
+            type="button"
+            className="rounded-[999px] border border-white/15 bg-white/8 px-4 py-2 text-xs font-semibold tracking-[0.18em] text-white/70 uppercase transition hover:bg-white/12"
+            onClick={onBack}
+          >
+            Takaisin tehtäviin
+          </button>
+          <p className="mt-4 text-sm font-semibold tracking-[0.35em] text-white/60 uppercase">Tehtävä #{taskIndex + 1}</p>
+          <p className="mt-2 text-base text-white/75">{task.questions.length} kysymystä</p>
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <button type="button" className="rounded-[999px] border border-white/20 bg-white/10 px-5 py-2 text-sm font-semibold text-white transition hover:bg-white/15" onClick={() => onAddQuestion(task.id)}>
+            Lisää kysymys
+          </button>
+          <button
+            type="button"
+            className="rounded-[999px] border border-rose-300/40 bg-rose-500/15 px-5 py-2 text-sm font-semibold text-rose-50 transition hover:bg-rose-500/25"
+            onClick={() => onRemoveTask(task.id)}
+            disabled={totalTaskCount <= 1}
+          >
+            Poista tehtävä
+          </button>
+        </div>
+      </div>
+
+      <div className="grid gap-6">
+        {task.questions.map((question, questionIndex) => (
+          <div key={question.id} className="rounded-[2rem] border border-white/12 bg-slate-950/30 p-5 sm:p-6">
+            <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+              <p className="text-sm font-semibold tracking-[0.28em] text-white/60 uppercase">Kysymys {questionIndex + 1}</p>
+              <button
+                type="button"
+                className="rounded-[999px] border border-white/15 bg-white/8 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/12"
+                onClick={() => onRemoveQuestion(task.id, question.id)}
+                disabled={task.questions.length <= 1}
+              >
+                Poista kysymys
+              </button>
+            </div>
+
+            <label className="block">
+              <span className="mb-2 block text-sm font-semibold tracking-[0.2em] text-white/60 uppercase">Kysymys</span>
+              <textarea
+                value={question.prompt}
+                onChange={(event) => onUpdateQuestionPrompt(task.id, question.id, event.target.value)}
+                rows={2}
+                className="w-full rounded-[1.4rem] border border-white/15 bg-white/95 px-4 py-3 text-base font-semibold text-slate-950 outline-none transition focus:border-rose-400 focus:ring-4 focus:ring-rose-300/40"
+              />
+            </label>
+
+            <div className="mt-5 grid gap-3">
+              {question.options.map((option, optionIndex) => (
+                <label
+                  key={option.id}
+                  className="flex flex-col gap-3 rounded-[1.5rem] border border-white/12 bg-white/6 p-4 sm:flex-row sm:items-center"
+                >
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white/12 text-lg font-black text-white">
+                    {OPTION_LETTERS[optionIndex]}
+                  </span>
+                  <input
+                    value={option.label}
+                    onChange={(event) => onUpdateOptionLabel(task.id, question.id, option.id, event.target.value)}
+                    className="min-w-0 flex-1 rounded-[1.2rem] border border-white/15 bg-white/95 px-4 py-3 text-base font-semibold text-slate-950 outline-none transition focus:border-rose-400 focus:ring-4 focus:ring-rose-300/40"
+                  />
+                  <span className="inline-flex items-center gap-3 rounded-[999px] border border-white/15 bg-white/8 px-4 py-2 text-sm font-semibold text-white">
+                    <input
+                      type="radio"
+                      name={`correct-${question.id}`}
+                      checked={question.correctOptionId === option.id}
+                      onChange={() => onUpdateCorrectAnswer(task.id, question.id, option.id)}
+                      className="h-4 w-4 accent-rose-500"
+                    />
+                    Oikea
+                  </span>
+                </label>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </article>
+  );
+}
+
+type TaskAnswersViewProps = {
+  task: TaskDefinition;
+  taskIndex: number;
+  submissions: Submission[];
+  onBack: () => void;
+};
+
+function TaskAnswersView({ task, taskIndex, submissions, onBack }: TaskAnswersViewProps) {
+  return (
+    <article className="feature-panel p-6 sm:p-8">
+      <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div>
+          <button
+            type="button"
+            className="rounded-[999px] border border-white/15 bg-white/8 px-4 py-2 text-xs font-semibold tracking-[0.18em] text-white/70 uppercase transition hover:bg-white/12"
+            onClick={onBack}
+          >
+            Takaisin vastauksiin
+          </button>
+          <p className="mt-4 text-sm font-semibold tracking-[0.35em] text-white/60 uppercase">Tehtävä #{taskIndex + 1}</p>
+          <p className="mt-2 text-base text-white/75">{submissions.length} vastausta</p>
+        </div>
+      </div>
+
+      {submissions.length > 0 ? (
+        <div className="overflow-x-auto rounded-[1.8rem] border border-white/12 bg-slate-950/28 p-2">
+          <table className="min-w-full border-separate border-spacing-0 text-left align-top">
+            <thead>
+              <tr>
+                <th className="sticky left-0 z-10 min-w-32 rounded-l-[1.2rem] border-b border-white/12 bg-slate-950/95 px-3 py-3 text-[0.65rem] font-semibold tracking-[0.16em] text-white/55 uppercase backdrop-blur">
+                  Pelaaja
+                </th>
+                <th className="min-w-24 border-b border-white/12 bg-slate-950/65 px-3 py-3 text-[0.65rem] font-semibold tracking-[0.16em] text-white/55 uppercase">
+                  Aika
+                </th>
+                {task.questions.map((question, questionIndex) => (
+                  <th
+                    key={question.id}
+                    className="min-w-48 border-b border-white/12 bg-slate-950/65 px-3 py-3 text-xs font-semibold tracking-[0.1em] text-white/65"
+                  >
+                    <span className="block uppercase text-white/45">Kysymys {questionIndex + 1}</span>
+                    <span className="mt-1.5 block text-sm leading-5 text-white/80">{question.prompt}</span>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {submissions.map((submission) => (
+                <tr key={submission.id}>
+                  <td className="sticky left-0 z-10 border-b border-white/8 bg-slate-950/92 px-3 py-3 align-top backdrop-blur">
+                    <p className="text-sm font-bold leading-5 text-white">{submission.playerName}</p>
+                    <p className="mt-1 text-[0.7rem] text-white/55">{formatSubmissionTime(submission.completedAt)}</p>
+                  </td>
+                  <td className="border-b border-white/8 px-3 py-3 text-xs font-semibold whitespace-nowrap text-white/75">
+                    {formatDuration(submission.totalDurationMs)}
+                  </td>
+                  {task.questions.map((question) => {
+                    const answer = submission.answers.find((item) => item.questionId === question.id) ?? null;
+
+                    return (
+                      <td key={question.id} className="border-b border-white/8 px-3 py-3">
+                        {answer ? (
+                          <div className="rounded-[1.1rem] border border-white/10 bg-white/6 p-2.5">
+                            <p className="text-sm font-semibold leading-5 text-white">{answer.selectedLabel}</p>
+                            <span
+                              className={`mt-2 inline-flex rounded-[999px] px-2.5 py-1 text-[0.65rem] font-black tracking-[0.12em] uppercase ${
+                                answer.correct ? "bg-emerald-400/20 text-emerald-100" : "bg-rose-400/20 text-rose-100"
+                              }`}
+                            >
+                              {answer.correct ? "Oikein" : "Väärin"}
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="rounded-[1.1rem] border border-white/10 bg-white/4 p-2.5">
+                            <p className="text-sm text-white/55">Ei vastausta</p>
+                          </div>
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="rounded-[1.8rem] border border-white/12 bg-slate-950/28 p-8 text-center">
+          <p className="text-3xl font-bold tracking-tight text-white">Ei vielä vastauksia</p>
+          <p className="mx-auto mt-4 max-w-xl text-base leading-7 text-white/70">
+            Kun pelaajat suorittavat tämän tehtävän, kaikki vastaukset näkyvät täällä taulukossa.
+          </p>
+        </div>
+      )}
+    </article>
   );
 }
 
@@ -1247,7 +1454,7 @@ function FallbackCard({ title, description, actionLabel, onAction }: FallbackCar
   return (
     <section className="relative z-10 mx-auto flex min-h-[calc(100vh-3rem)] w-full max-w-4xl items-center justify-center">
       <div className="feature-panel w-full max-w-3xl p-8 text-center sm:p-12">
-        <h2 className="text-4xl font-black tracking-tight text-white sm:text-5xl">{title}</h2>
+        <h2 className="text-4xl font-extrabold tracking-tight text-white sm:text-5xl">{title}</h2>
         <p className="mx-auto mt-4 max-w-xl text-lg leading-8 text-white/75">{description}</p>
         <button
           type="button"

@@ -180,6 +180,41 @@
       inset 0 1px 0 rgba(255, 255, 255, 0.45);
   }
 
+  .reveal-result {
+    position: relative;
+    isolation: isolate;
+    animation: reveal-rise 900ms cubic-bezier(0.18, 0.9, 0.24, 1) both;
+  }
+
+  .reveal-result::before {
+    content: "";
+    position: absolute;
+    inset: -2.5rem -1.5rem;
+    z-index: -1;
+    border-radius: 2.5rem;
+    background:
+      radial-gradient(circle at center, rgba(255, 237, 160, 0.4) 0%, rgba(255, 190, 92, 0.18) 26%, transparent 66%);
+    filter: blur(10px);
+    opacity: 0;
+    animation: reveal-flash 820ms ease-out both;
+  }
+
+  .reveal-kicker {
+    animation: reveal-fade 540ms ease-out 120ms both;
+  }
+
+  .reveal-name {
+    display: inline-block;
+    text-shadow:
+      0 0 36px rgba(255, 226, 122, 0.38),
+      0 10px 30px rgba(6, 4, 18, 0.5);
+    animation: reveal-name-pop 980ms cubic-bezier(0.16, 1, 0.3, 1) 90ms both;
+  }
+
+  .reveal-copy {
+    animation: reveal-fade 620ms ease-out 240ms both;
+  }
+
   .orb {
     position: absolute;
     aspect-ratio: 1;
@@ -235,13 +270,83 @@
   }
 }
 
+@keyframes reveal-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(42px) scale(0.94);
+  }
+
+  55% {
+    opacity: 1;
+    transform: translateY(-10px) scale(1.02);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes reveal-name-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.72) rotate(-4deg);
+    letter-spacing: 0.16em;
+  }
+
+  55% {
+    opacity: 1;
+    transform: scale(1.08) rotate(1deg);
+    letter-spacing: 0.04em;
+  }
+
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+    letter-spacing: 0;
+  }
+}
+
+@keyframes reveal-fade {
+  0% {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes reveal-flash {
+  0% {
+    opacity: 0;
+    transform: scale(0.74);
+  }
+
+  25% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(1.18);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
 
   .dramatic-panel::after,
-  .orb {
+  .orb,
+  .reveal-result,
+  .reveal-result::before,
+  .reveal-kicker,
+  .reveal-name,
+  .reveal-copy {
     animation: none;
   }
 }
