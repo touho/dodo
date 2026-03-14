@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./index.css";
 import { defaultTaskConfig } from "./defaultTasks";
 import type { AnswerOption, AnswerOptionsTuple, MyyraConfig, QuestionDefinition, Submission, SubmissionAnswer, TaskDefinition } from "./types";
@@ -975,7 +975,14 @@ type AdminTab = "tasks" | "answers";
 function AdminScreen({ config, submissions, onBack, onClearAnswers, onResetEverything, onConfigChange }: AdminScreenProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>("tasks");
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [pendingQuestionScrollTarget, setPendingQuestionScrollTarget] = useState<{ taskId: string; questionId: string } | null>(null);
   const selectedTask = selectedTaskId ? config.tasks.find((task) => task.id === selectedTaskId) ?? null : null;
+
+  useEffect(() => {
+    if (pendingQuestionScrollTarget && pendingQuestionScrollTarget.taskId !== selectedTaskId) {
+      setPendingQuestionScrollTarget(null);
+    }
+  }, [pendingQuestionScrollTarget, selectedTaskId]);
 
   function addTask() {
     const nextTask = createTask(config.tasks.length + 1);
@@ -1009,12 +1016,21 @@ function AdminScreen({ config, submissions, onBack, onClearAnswers, onResetEvery
   }
 
   function addQuestion(taskId: string) {
+    const sourceTask = config.tasks.find((task) => task.id === taskId);
+
+    if (!sourceTask) {
+      return;
+    }
+
+    const nextQuestion = createQuestion(sourceTask.questions.length + 1);
+
     onConfigChange((currentConfig) =>
       updateTask(currentConfig, taskId, (task) => ({
         ...task,
-        questions: [...task.questions, createQuestion(task.questions.length + 1)],
+        questions: [...task.questions, nextQuestion],
       })),
     );
+    setPendingQuestionScrollTarget({ taskId, questionId: nextQuestion.id });
   }
 
   function moveTask(taskId: string, direction: "up" | "down") {
@@ -1128,6 +1144,8 @@ function AdminScreen({ config, submissions, onBack, onClearAnswers, onResetEvery
             onUpdateQuestionPrompt={updateQuestionPrompt}
             onUpdateOptionLabel={updateOptionLabel}
             onUpdateCorrectAnswer={updateCorrectAnswer}
+            pendingQuestionScrollId={pendingQuestionScrollTarget?.taskId === selectedTask.id ? pendingQuestionScrollTarget.questionId : null}
+            onPendingQuestionScrollHandled={() => setPendingQuestionScrollTarget(null)}
           />
         ) : (
           <div>
@@ -1136,30 +1154,33 @@ function AdminScreen({ config, submissions, onBack, onClearAnswers, onResetEvery
                 <button
                   key={task.id}
                   type="button"
-                  className="feature-panel w-full p-4 text-left transition duration-200 hover:-translate-y-1 hover:border-white/25"
+                  className="feature-panel w-full p-3.5 text-left transition duration-200 hover:-translate-y-1 hover:border-white/25"
                   onClick={() => setSelectedTaskId(task.id)}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="text-[1.4rem] font-semibold tracking-[0.18em] text-white/60 uppercase">Tehtävä #{taskIndex + 1}</p>
                     </div>
                     <span className="rounded-[999px] border border-white/15 bg-white/8 px-3 py-1.5 text-[0.65rem] font-semibold tracking-[0.16em] text-white/70 uppercase">
-                      Avaa muokkaus
+                      Muokkaa
                     </span>
                   </div>
 
-                  <div className="mt-3 space-y-1.5">
-                    {task.questions.map((question, questionIndex) => (
-                      <div key={question.id} className="rounded-[1.1rem] border border-white/10 bg-slate-950/30 px-3 py-2.5">
-                        <p className="text-[0.6rem] font-semibold tracking-[0.24em] text-white/50 uppercase">Kysymys {questionIndex + 1}</p>
-                        <p className="mt-1 text-[0.8rem] leading-[1.125rem] text-white/85">{question.prompt}</p>
-                        <div className="mt-1.5 grid gap-x-2 gap-y-0.5 text-[0.62rem] leading-[0.85rem] text-white/60 sm:grid-cols-2">
-                          {question.options.map((option, optionIndex) => (
-                            <p key={option.id} className="truncate">
-                              {OPTION_LETTERS[optionIndex]}. {option.label}
-                            </p>
-                          ))}
-                        </div>
+                  <div className="mt-2.5 space-y-1.5">
+                    {task.questions.map((question) => (
+                      <div key={question.id} className="rounded-[1rem] border border-white/10 bg-slate-950/30 px-3 py-2">
+                        <p className="text-[0.8rem] leading-[1.125rem] text-white/85">{question.prompt}</p>
+	                        <p className="mt-1 text-[0.62rem] leading-[0.95rem] text-white/60">
+	                          {question.options.map((option, optionIndex) => (
+	                            <span
+	                              key={option.id}
+	                              className={option.id === question.correctOptionId ? "text-emerald-200/85" : undefined}
+	                            >
+	                              {optionIndex > 0 && <span className="px-1.5 text-amber-200/80">|</span>}
+	                              {option.label}
+	                            </span>
+	                          ))}
+                        </p>
                       </div>
                     ))}
                   </div>
@@ -1301,6 +1322,8 @@ type TaskEditorViewProps = {
   onUpdateQuestionPrompt: (taskId: string, questionId: string, prompt: string) => void;
   onUpdateOptionLabel: (taskId: string, questionId: string, optionId: string, label: string) => void;
   onUpdateCorrectAnswer: (taskId: string, questionId: string, optionId: string) => void;
+  pendingQuestionScrollId: string | null;
+  onPendingQuestionScrollHandled: () => void;
 };
 
 function TaskEditorView({
@@ -1316,7 +1339,26 @@ function TaskEditorView({
   onUpdateQuestionPrompt,
   onUpdateOptionLabel,
   onUpdateCorrectAnswer,
+  pendingQuestionScrollId,
+  onPendingQuestionScrollHandled,
 }: TaskEditorViewProps) {
+  const questionRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  useEffect(() => {
+    if (!pendingQuestionScrollId) {
+      return;
+    }
+
+    const targetQuestion = questionRefs.current[pendingQuestionScrollId];
+
+    if (!targetQuestion) {
+      return;
+    }
+
+    targetQuestion.scrollIntoView({ behavior: "smooth", block: "start" });
+    onPendingQuestionScrollHandled();
+  }, [onPendingQuestionScrollHandled, pendingQuestionScrollId, task.questions.length]);
+
   return (
     <article className="feature-panel p-5 sm:p-6">
       <div className="mb-5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -1366,7 +1408,13 @@ function TaskEditorView({
 
       <div className="grid gap-4">
         {task.questions.map((question, questionIndex) => (
-          <div key={question.id} className="rounded-[1.5rem] border border-white/12 bg-slate-950/30 p-4 sm:p-[1.125rem]">
+          <div
+            key={question.id}
+            ref={(element) => {
+              questionRefs.current[question.id] = element;
+            }}
+            className="scroll-mt-6 rounded-[1.5rem] border border-white/12 bg-slate-950/30 p-4 sm:p-[1.125rem]"
+          >
             <div className="mb-3 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
               <p className="text-[0.7rem] font-semibold tracking-[0.24em] text-white/60 uppercase">Kysymys {questionIndex + 1}</p>
               <div className="flex flex-wrap gap-2">
@@ -1413,7 +1461,7 @@ function TaskEditorView({
               {question.options.map((option, optionIndex) => (
                 <label
                   key={option.id}
-                  className="grid grid-cols-[2rem,minmax(0,1fr)] items-center gap-2 rounded-[1rem] border border-white/12 bg-white/6 px-2.5 py-2 sm:grid-cols-[2rem,minmax(0,1fr),auto]"
+                  className="flex items-center gap-2 rounded-[1rem] border border-white/12 bg-white/6 px-2.5 py-2"
                 >
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/12 text-sm font-black text-white">
                     {OPTION_LETTERS[optionIndex]}
@@ -1421,9 +1469,9 @@ function TaskEditorView({
                   <input
                     value={option.label}
                     onChange={(event) => onUpdateOptionLabel(task.id, question.id, option.id, event.target.value)}
-                    className="min-w-0 rounded-[0.9rem] border border-white/15 bg-white/95 px-2.5 py-2 text-[0.72rem] font-semibold text-slate-950 outline-none transition focus:border-rose-400 focus:ring-4 focus:ring-rose-300/40"
+                    className="min-w-0 flex-1 rounded-[0.9rem] border border-white/15 bg-white/95 px-2.5 py-2 text-[0.72rem] font-semibold text-slate-950 outline-none transition focus:border-rose-400 focus:ring-4 focus:ring-rose-300/40"
                   />
-                  <span className="col-span-2 inline-flex items-center justify-self-start gap-1.5 rounded-[999px] border border-white/15 bg-white/8 px-2.5 py-1.5 text-[0.62rem] font-semibold whitespace-nowrap text-white sm:col-span-1 sm:justify-self-auto">
+                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-[999px] border border-white/15 bg-white/8 px-2.5 py-1.5 text-[0.62rem] font-semibold whitespace-nowrap text-white">
                     <input
                       type="radio"
                       name={`correct-${question.id}`}
