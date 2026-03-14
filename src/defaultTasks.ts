@@ -1,6 +1,6 @@
-import type { MyyraConfig } from "./types";
+import type { DodoConfig } from "./types";
 
-export const defaultTaskConfig: MyyraConfig = {
+export const defaultTaskConfig: DodoConfig = {
   tasks: [
     {
       id: "task-1",

@@ -17,7 +17,7 @@ export type TaskDefinition = {
   questions: QuestionDefinition[];
 };
 
-export type MyyraConfig = {
+export type DodoConfig = {
   tasks: TaskDefinition[];
 };
 

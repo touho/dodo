@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import type { DragEvent } from "react";
 import "./index.css";
 import { defaultTaskConfig } from "./defaultTasks";
-import type { AnswerOption, AnswerOptionsTuple, MyyraConfig, QuestionDefinition, Submission, SubmissionAnswer, TaskDefinition } from "./types";
+import type { AnswerOption, AnswerOptionsTuple, DodoConfig, QuestionDefinition, Submission, SubmissionAnswer, TaskDefinition } from "./types";
 
-const STORAGE_PREFIX = "myyra";
+const STORAGE_PREFIX = "dodo";
 const CONFIG_KEY = `${STORAGE_PREFIX}-config`;
 const SUBMISSIONS_KEY = `${STORAGE_PREFIX}-submissions`;
 const OPTION_LETTERS = ["A", "B", "C", "D"] as const;
@@ -26,7 +26,7 @@ type TaskRun = {
 };
 
 type ConfigLoadState = {
-  config: MyyraConfig;
+  config: DodoConfig;
   hasOverride: boolean;
 };
 
@@ -44,11 +44,11 @@ type DropResult = {
 const initialConfigState = loadConfigState();
 const initialSubmissionState = loadSubmissionState();
 
-function cloneConfig(config: MyyraConfig): MyyraConfig {
-  return JSON.parse(JSON.stringify(config)) as MyyraConfig;
+function cloneConfig(config: DodoConfig): DodoConfig {
+  return JSON.parse(JSON.stringify(config)) as DodoConfig;
 }
 
-function getDefaultConfig(): MyyraConfig {
+function getDefaultConfig(): DodoConfig {
   return cloneConfig(defaultTaskConfig);
 }
 
@@ -148,7 +148,7 @@ function normalizeTask(rawTask: unknown, order: number): TaskDefinition {
   };
 }
 
-function normalizeConfig(rawConfig: unknown): MyyraConfig {
+function normalizeConfig(rawConfig: unknown): DodoConfig {
   const configRecord = asRecord(rawConfig);
   const rawTasks = Array.isArray(configRecord?.tasks) ? configRecord.tasks : [];
   const tasks = rawTasks.map((task, index) => normalizeTask(task, index + 1));
@@ -318,7 +318,7 @@ function buildRoutePath(baseSegments: string[], target: AppRoute["kind"], taskNu
   return "/";
 }
 
-function getTaskByNumber(config: MyyraConfig, taskNumber: number): TaskDefinition | null {
+function getTaskByNumber(config: DodoConfig, taskNumber: number): TaskDefinition | null {
   return config.tasks[taskNumber - 1] ?? null;
 }
 
@@ -333,7 +333,7 @@ function formatSubmissionTime(timestamp: string): string {
   });
 }
 
-function clearMyyraStorage(): void {
+function clearDodoStorage(): void {
   if (typeof window === "undefined") {
     return;
   }
@@ -392,7 +392,7 @@ function getDropResult(task: TaskDefinition, submissions: Submission[]): DropRes
   };
 }
 
-function updateTask(config: MyyraConfig, taskId: string, updater: (task: TaskDefinition) => TaskDefinition): MyyraConfig {
+function updateTask(config: DodoConfig, taskId: string, updater: (task: TaskDefinition) => TaskDefinition): DodoConfig {
   return {
     tasks: config.tasks.map((task) => (task.id === taskId ? updater(task) : task)),
   };
@@ -422,7 +422,7 @@ function getTaskSubmissions(submissions: Submission[], taskId: string) {
 
 export function App() {
   const [route, setRoute] = useState<AppRoute>(() => parseRoute(window.location.pathname));
-  const [config, setConfig] = useState<MyyraConfig>(initialConfigState.config);
+  const [config, setConfig] = useState<DodoConfig>(initialConfigState.config);
   const [hasConfigOverride, setHasConfigOverride] = useState(initialConfigState.hasOverride);
   const [submissions, setSubmissions] = useState<Submission[]>(initialSubmissionState.submissions);
   const [hasStoredSubmissions, setHasStoredSubmissions] = useState(initialSubmissionState.hasStoredSubmissions);
@@ -495,7 +495,7 @@ export function App() {
     setRoute(parseRoute(window.location.pathname));
   }
 
-  function updateConfigWithOverride(updater: (currentConfig: MyyraConfig) => MyyraConfig) {
+  function updateConfigWithOverride(updater: (currentConfig: DodoConfig) => DodoConfig) {
     setHasConfigOverride(true);
     setConfig((currentConfig) => updater(currentConfig));
   }
@@ -507,7 +507,7 @@ export function App() {
       return;
     }
 
-    clearMyyraStorage();
+    clearDodoStorage();
     setConfig(getDefaultConfig());
     setHasConfigOverride(false);
     setSubmissions([]);
@@ -1039,12 +1039,12 @@ function DropScreen({ task, taskNumber, result, onBack }: DropScreenProps) {
 }
 
 type AdminScreenProps = {
-  config: MyyraConfig;
+  config: DodoConfig;
   submissions: Submission[];
   onBack: () => void;
   onClearAnswers: () => void;
   onResetEverything: () => void;
-  onConfigChange: (updater: (config: MyyraConfig) => MyyraConfig) => void;
+  onConfigChange: (updater: (config: DodoConfig) => DodoConfig) => void;
 };
 
 type AdminTab = "tasks" | "answers";
